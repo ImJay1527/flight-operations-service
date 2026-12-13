@@ -32,8 +32,7 @@ public class InternalFlightController {
             + "because this instance holds the aircraft). Never forwarded again.")
     @PostMapping
     public ResponseEntity<FlightView> book(@RequestBody InternalBookingRequest request) {
-        FlightView flight = localBookings.book(new ScheduleFlightCommand(request.routeId(),
-                request.aircraftRegistration(), request.departureTime(), request.arrivalTime()));
+        FlightView flight = localBookings.book(request.command());
         return ResponseEntity.status(HttpStatus.CREATED).body(flight);
     }
 
@@ -80,6 +79,20 @@ public class InternalFlightController {
     @PatchMapping("/{flightNumber}/complete")
     public ResponseEntity<FlightView> complete(@PathVariable String flightNumber) {
         FlightView flight = localBookings.complete(flightNumber);
+        return flight == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(flight);
+    }
+
+    @Operation(summary = "SFO saga step T4: confirm this instance's copy of a pending flight (404 if not here)")
+    @PatchMapping("/{flightNumber}/confirm")
+    public ResponseEntity<FlightView> confirm(@PathVariable String flightNumber) {
+        FlightView flight = localBookings.confirm(flightNumber);
+        return flight == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(flight);
+    }
+
+    @Operation(summary = "SFO saga, compensation of T1: reject this instance's copy of a pending flight (404 if not here)")
+    @PatchMapping("/{flightNumber}/reject")
+    public ResponseEntity<FlightView> reject(@PathVariable String flightNumber) {
+        FlightView flight = localBookings.reject(flightNumber);
         return flight == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(flight);
     }
 }

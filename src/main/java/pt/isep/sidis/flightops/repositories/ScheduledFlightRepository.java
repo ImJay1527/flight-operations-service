@@ -18,7 +18,7 @@ public interface ScheduledFlightRepository extends JpaRepository<ScheduledFlight
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT sf FROM ScheduledFlight sf WHERE sf.aircraftRegistration = :registration " +
-           "AND sf.status = 'SCHEDULED' " +
+           "AND sf.status IN ('PENDING', 'SCHEDULED') " +
            "AND (sf.scheduledDeparture <= :bufferArrival AND sf.scheduledArrival >= :bufferDeparture)")
     List<ScheduledFlight> findOverlappingFlightsWithLock(
             @Param("registration") String registration,
@@ -27,7 +27,7 @@ public interface ScheduledFlightRepository extends JpaRepository<ScheduledFlight
 
     @Query("SELECT sf FROM ScheduledFlight sf " +
            "WHERE sf.originIata = :originIata " +
-           "AND sf.status != 'CANCELED' " +
+           "AND sf.status NOT IN ('CANCELED', 'REJECTED') " +
            "AND sf.scheduledDeparture >= :now " +
            "AND sf.scheduledDeparture <= :endWindow " +
            "ORDER BY sf.scheduledDeparture ASC")
@@ -37,7 +37,7 @@ public interface ScheduledFlightRepository extends JpaRepository<ScheduledFlight
             @Param("endWindow") LocalDateTime endWindow);
 
     @Query("SELECT sf FROM ScheduledFlight sf " +
-           "WHERE sf.status != 'CANCELED' " +
+           "WHERE sf.status NOT IN ('CANCELED', 'REJECTED') " +
            "AND (:registration IS NULL OR sf.aircraftRegistration = :registration) " +
            "ORDER BY sf.aircraftRegistration ASC, sf.scheduledDeparture ASC")
     List<ScheduledFlight> findNonCancelledFlights(@Param("registration") String registration);

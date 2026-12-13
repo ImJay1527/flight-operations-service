@@ -52,7 +52,7 @@ public class ReplicaStore {
                 copy.aircraftModel(), copy.originIata(), copy.destinationIata(), copy.distanceKm(), copy.fuelBurnRate(),
                 copy.scheduledDeparture(), copy.scheduledArrival());
         flight.restoreCopyState(status, copy.revision());
-        if (status == FlightStatus.SCHEDULED) {
+        if (status.holdsAircraft()) {
             reportOverlaps(flight);
         }
         flights.save(flight);
@@ -70,7 +70,7 @@ public class ReplicaStore {
         LocalDateTime from = incoming.getScheduledDeparture().minusMinutes(ScheduledFlight.TURNAROUND_BUFFER_MINUTES);
         LocalDateTime to = incoming.getScheduledArrival().plusMinutes(ScheduledFlight.TURNAROUND_BUFFER_MINUTES);
         flights.findByAircraftRegistration(incoming.getAircraftRegistration()).stream()
-                .filter(f -> f.getStatus() == FlightStatus.SCHEDULED)
+                .filter(f -> f.getStatus().holdsAircraft())
                 .filter(f -> !f.getScheduledDeparture().isAfter(to) && !f.getScheduledArrival().isBefore(from))
                 .forEach(f -> {
                     metrics.recordReplication("conflict");

@@ -45,6 +45,8 @@ public record FlightEvent(
     public static final String SCHEDULED = "flight.scheduled";
     public static final String CANCELLED = "flight.cancelled";
     public static final String COMPLETED = "flight.completed";
+    public static final String PENDING = "flight.pending";
+    public static final String REJECTED = "flight.rejected";
 
     public static FlightEvent of(FlightView f, Instant occurredAt) {
         FlightStatus status = FlightStatus.valueOf(f.status());
@@ -63,6 +65,8 @@ public record FlightEvent(
             case SCHEDULED -> SCHEDULED;
             case CANCELED -> CANCELLED;
             case COMPLETED -> COMPLETED;
+            case PENDING -> PENDING;
+            case REJECTED -> REJECTED;
         };
     }
 
@@ -71,6 +75,8 @@ public record FlightEvent(
             case SCHEDULED -> "FlightScheduledEvent";
             case CANCELED -> "FlightCancelledEvent";
             case COMPLETED -> "FlightCompletedEvent";
+            case PENDING -> "FlightPendingEvent";
+            case REJECTED -> "FlightRejectedEvent";
         };
     }
 
