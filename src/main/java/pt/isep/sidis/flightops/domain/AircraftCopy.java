@@ -21,6 +21,9 @@ public class AircraftCopy extends ReferenceCopy {
     private double maxRange;
     private double fuelCapacity;
     private int activeCapacity;
+    /** Of the aircraft's model (Assignment 3): sent in the SFO saga's T2 command. Null if not known. */
+    private String certificationCategory;
+    private Integer minRunwayLengthMeters;
 
     protected AircraftCopy() {
     }
@@ -31,7 +34,7 @@ public class AircraftCopy extends ReferenceCopy {
 
     /** The whole aircraft (aircraft.created, or a fresh read of the REST API); false if it is older than the copy. */
     public boolean replace(String status, String modelName, double maxRange, double fuelCapacity, int activeCapacity,
-                           Instant at, String from) {
+                           String certificationCategory, Integer minRunwayLengthMeters, Instant at, String from) {
         if (!accept(at, from)) {
             return false;
         }
@@ -40,6 +43,8 @@ public class AircraftCopy extends ReferenceCopy {
         this.maxRange = maxRange;
         this.fuelCapacity = fuelCapacity;
         this.activeCapacity = activeCapacity;
+        this.certificationCategory = certificationCategory;
+        this.minRunwayLengthMeters = minRunwayLengthMeters;
         return true;
     }
 
@@ -74,5 +79,13 @@ public class AircraftCopy extends ReferenceCopy {
 
     public int getActiveCapacity() {
         return activeCapacity;
+    }
+
+    public String getCertificationCategory() {
+        return certificationCategory;
+    }
+
+    public Integer getMinRunwayLengthMeters() {
+        return minRunwayLengthMeters;
     }
 }

@@ -114,7 +114,8 @@ public class LocalAircraftCopy implements AircraftDirectory {
                 AircraftCopy copy = copies.findById(aircraft.registrationNumber().toUpperCase())
                         .orElseGet(() -> new AircraftCopy(aircraft.registrationNumber()));
                 if (!copy.replace(aircraft.status(), aircraft.modelName(), aircraft.maxRange(),
-                        aircraft.fuelCapacity(), aircraft.activeCapacity(), at, source)) {
+                        aircraft.fuelCapacity(), aircraft.activeCapacity(), aircraft.certificationCategory(),
+                        aircraft.minRunwayLengthMeters(), at, source)) {
                     return false;
                 }
                 copies.save(copy);
@@ -131,6 +132,6 @@ public class LocalAircraftCopy implements AircraftDirectory {
 
     private static AircraftInfo info(AircraftCopy c) {
         return new AircraftInfo(c.getRegistration(), c.getStatus(), c.getModelName(), c.getMaxRange(),
-                c.getFuelCapacity(), c.getActiveCapacity());
+                c.getFuelCapacity(), c.getActiveCapacity(), c.getCertificationCategory(), c.getMinRunwayLengthMeters());
     }
 }

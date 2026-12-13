@@ -127,4 +127,18 @@ class AircraftEventsTest {
                 .isInstanceOf(AmqpRejectAndDontRequeueException.class);
         assertThat(copies.findById("CS-EVD")).isEmpty();
     }
+
+    @Test
+    void theModelsCertificationDataOfAircraftCreatedIsKeptForTheSagasT2Command() {
+        listener.on(message("aircraft.created", """
+                {"eventId":"a7b2c3d5","eventType":"AircraftCreatedEvent","occurredAt":"%s",
+                 "registration":"CS-EVR","modelCode":"A320neo","maxRange":6300.0,"fuelCapacity":24000.0,
+                 "seatingCapacity":180,"status":"AVAILABLE","certificationCategory":"CAT_C",
+                 "minRunwayLengthMeters":2100}""".formatted(t)));
+
+        assertThat(copies.findById("CS-EVR")).hasValueSatisfying(c -> {
+            assertThat(c.getCertificationCategory()).isEqualTo("CAT_C");
+            assertThat(c.getMinRunwayLengthMeters()).isEqualTo(2100);
+        });
+    }
 }

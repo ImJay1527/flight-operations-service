@@ -26,7 +26,9 @@ public record AircraftEvent(
         Double fuelCapacity,
         @JsonAlias("activeCapacity") Integer seatingCapacity,
         String status,
-        String newStatus) {
+        String newStatus,
+        String certificationCategory,
+        Integer minRunwayLengthMeters) {
 
     public static final String CREATED = "aircraft.created";
     public static final String STATUS_CHANGED = "aircraft.status.changed";
@@ -45,7 +47,7 @@ public record AircraftEvent(
     public AircraftInfo aircraft() {
         return new AircraftInfo(registration.toUpperCase(), hasText(status) ? status : "AVAILABLE",
                 hasText(modelCode) ? modelCode : modelName, maxRange, fuelCapacity,
-                seatingCapacity == null ? 0 : seatingCapacity);
+                seatingCapacity == null ? 0 : seatingCapacity, certificationCategory, minRunwayLengthMeters);
     }
 
     /** When it happened; now if the event doesn't say. */
