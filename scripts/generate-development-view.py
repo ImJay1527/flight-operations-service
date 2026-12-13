@@ -17,6 +17,7 @@ import re
 BASE = 'src/main/java/pt/isep/sidis/flightops'
 DESCRIPTION = {
     'api': 'REST controllers', 'api.dto': 'request / response objects', 'security': 'sign-in, users',
+    'api.v3': 'REST API v3 (Assignment 3)', 'saga': 'SFO saga orchestrator: shared saga store, commands, replies',
     'services': 'business logic', 'bootstrap': 'sample data',
     'cluster': 'instances, owner of each aircraft', 'peers': 'calls to the other instances',
     'replication': 'outbox, copies, catch-up', 'resilience': 'retry, circuit breaker, health',
@@ -27,7 +28,8 @@ DESCRIPTION = {
     'common': 'crypto, exceptions, HTTP client, JWT, metrics, tracing',
 }
 GROUPS = [   # layers, top to bottom: a package only uses packages of its own layer or of layers below
-    ('Entry points', ['api', 'monitoring', 'security', 'bootstrap']),
+    ('Entry points', ['api', 'api.v3', 'monitoring', 'security', 'bootstrap']),
+    ('Sagas (orchestration)', ['saga']),
     ('Application', ['services']),
     ('Messaging (AMQP)', ['messaging']),
     ('Read side (CQRS)', ['readmodel']),

@@ -22,6 +22,13 @@ public class StubAircraftDirectory implements AircraftDirectory {
 
     private static final Logger log = LoggerFactory.getLogger(StubAircraftDirectory.class);
 
+    /** The models' certification data, as in docs/service-contracts.md (Assignment 3, rule R2). */
+    private static final Map<String, String> CATEGORY = Map.of(
+            "A320neo", "CAT_C", "737 MAX", "CAT_C", "A350", "CAT_E", "777X", "CAT_E");
+    private static final Map<String, Integer> MIN_RUNWAY = Map.of(
+            "A320neo", 2100, "737 MAX", 2300, "A350", 2800, "777X", 3100);
+
+    // initialised after CATEGORY and MIN_RUNWAY, which it uses
     private static final Map<String, AircraftInfo> AIRCRAFT = Map.ofEntries(
             aircraft("CS-TPA", "AVAILABLE", "A320neo", 6300.0, 24000.0, 160),
             aircraft("CS-TPB", "AVAILABLE", "737 MAX", 6500.0, 26000.0, 180),
@@ -39,8 +46,10 @@ public class StubAircraftDirectory implements AircraftDirectory {
     //                                         registration  status   model   range km  fuel l  seats
     private static Map.Entry<String, AircraftInfo> aircraft(String reg, String status, String model,
                                                             double range, double fuel, int seats) {
-        return Map.entry(reg, new AircraftInfo(reg, status, model, range, fuel, seats));
+        return Map.entry(reg, new AircraftInfo(reg, status, model, range, fuel, seats, CATEGORY.get(model),
+                MIN_RUNWAY.get(model)));
     }
+
 
     public StubAircraftDirectory() {
         log.warn("STUB MODE: aircraft data is built in, the Aircraft & Maintenance service is NOT called");

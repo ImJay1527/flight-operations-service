@@ -61,8 +61,7 @@ public class FlightCommandService {
                 return new Booking(localBookings.book(command), instance, replicas);
             }
             try {
-                FlightView flight = peers.postTo(instance, "/internal/flights", new InternalBookingRequest(
-                        command.routeId(), aircraftRegistration, command.departureTime(), command.arrivalTime()),
+                FlightView flight = peers.postTo(instance, "/internal/flights", InternalBookingRequest.of(command),
                         FlightView.class);
                 return new Booking(changedElsewhere(flight), instance, replicas);
             } catch (HttpClientErrorException refused) {
@@ -128,6 +127,16 @@ public class FlightCommandService {
     /** Marks the flight as completed (landed), routed the same way as a cancellation. */
     public FlightView handle(CompleteFlightCommand command) {
         return changeFlight(command.flightNumber(), "complete", localBookings::complete);
+    }
+
+    /** SFO saga step T4: the pending flight becomes SCHEDULED, on the instance that holds it. */
+    public FlightView confirm(String flightNumber) {
+        return changeFlight(flightNumber, "confirm", localBookings::confirm);
+    }
+
+    /** SFO saga, compensation of T1: the pending flight becomes REJECTED, on the instance that holds it. */
+    public FlightView reject(String flightNumber) {
+        return changeFlight(flightNumber, "reject", localBookings::reject);
     }
 
     private FlightView changeFlight(String flightNumber, String action, Function<String, FlightView> locally) {

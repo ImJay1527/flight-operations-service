@@ -56,6 +56,7 @@ public class MongoReadModel implements ReadModel {
 
     private static final Logger log = LoggerFactory.getLogger(MongoReadModel.class);
     private static final String CANCELED = FlightStatus.CANCELED.name();
+    private static final String REJECTED = FlightStatus.REJECTED.name();
 
     private final MongoTemplate mongo;
     private final FieldEncryption crypto;
@@ -182,7 +183,7 @@ public class MongoReadModel implements ReadModel {
             return;
         }
         List<FlightView> flights = documents.stream().map(this::view).toList();
-        List<FlightView> active = flights.stream().filter(f -> !CANCELED.equals(f.status())).toList();
+        List<FlightView> active = flights.stream().filter(f -> !FlightStatus.isVoid(f.status())).toList();
         FlightView any = flights.get(0);
         List<AircraftStatsDocument.Period> periods = List.of();
         double hours = 0;
@@ -207,7 +208,7 @@ public class MongoReadModel implements ReadModel {
 
     private void writeRouteReport(String encryptedRouteId, List<FlightDocument> documents) {
         List<FlightView> active = documents.stream().map(this::view)
-                .filter(f -> !CANCELED.equals(f.status())).toList();
+                .filter(f -> !FlightStatus.isVoid(f.status())).toList();
         if (active.isEmpty()) {
             mongo.remove(query(where("_id").is(encryptedRouteId)), ROUTES);
             return;
@@ -243,7 +244,7 @@ public class MongoReadModel implements ReadModel {
     public List<FlightView> departures(String originIata, LocalDateTime from, LocalDateTime to) {
         return read(() -> mongo.find(query(where("origin").is(crypto.encrypt(originIata))
                                 .and("departure").gte(from).lte(to)
-                                .and("status").ne(CANCELED))
+                                .and("status").nin(CANCELED, REJECTED))
                         .with(Sort.by("departure")), FlightDocument.class, FLIGHTS)
                 .stream().map(this::view).toList());
     }

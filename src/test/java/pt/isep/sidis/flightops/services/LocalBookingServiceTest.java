@@ -183,4 +183,80 @@ class LocalBookingServiceTest {
         verify(repository, never()).save(any());
     }
 
+    // ---------------------------------------------------------------- SFO saga: T1, T4 and the compensation of T1
+
+    @Test
+    void sagaStepT1CreatesAPendingFlightWithTheNumberTheSagaChose() {
+        when(airportsRoutesClient.getRoute("route-opo-lis")).thenReturn(route);
+        when(aircraftClient.getAircraft("CS-TPA")).thenReturn(aircraft);
+        when(repository.findById("FL-SAGA-1")).thenReturn(Optional.empty());
+        when(repository.findOverlappingFlightsWithLock(eq("CS-TPA"), any(), any())).thenReturn(List.of());
+        when(flightQueryService.activeOnPeers("CS-TPA")).thenReturn(List.of());
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        FlightView result = service.book(new ScheduleFlightCommand("route-opo-lis", "CS-TPA", dep, arr, "FL-SAGA-1", true));
+
+        assertThat(result.flightNumber()).isEqualTo("FL-SAGA-1");
+        assertThat(result.status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void sagaStepT1RunAgainBooksNothingTwice() {
+        ScheduledFlight booked = new ScheduledFlight("FL-SAGA-1", "route-opo-lis", "CS-TPA", "A320neo", "OPO", "LIS",
+                277.0, 3.8, dep, arr);
+        booked.holdForSaga();
+        when(repository.findById("FL-SAGA-1")).thenReturn(Optional.of(booked));
+
+        FlightView result = service.book(new ScheduleFlightCommand("route-opo-lis", "CS-TPA", dep, arr, "FL-SAGA-1", true));
+
+        assertThat(result.status()).isEqualTo("PENDING");
+        verify(repository, never()).save(any());
+        verifyNoInteractions(replicationOutbox);
+    }
+
+    @Test
+    void aPendingFlightBlocksAnOverlappingBookingOfTheSameAircraft() {
+        ScheduledFlight pending = new ScheduledFlight("route-opo-lis", "CS-TPA", "A320neo", "OPO", "LIS", 277.0, 3.8, dep, arr);
+        pending.holdForSaga();
+        when(airportsRoutesClient.getRoute("route-opo-lis")).thenReturn(route);
+        when(aircraftClient.getAircraft("CS-TPA")).thenReturn(aircraft);
+        when(repository.findOverlappingFlightsWithLock(eq("CS-TPA"), any(), any())).thenReturn(List.of(pending));
+
+        assertThatThrownBy(() -> service.book(new ScheduleFlightCommand("route-opo-lis", "CS-TPA", dep, arr)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void sagaStepT4ConfirmsOnceAndRepeatingItChangesNothing() {
+        ScheduledFlight f = new ScheduledFlight("r", "CS-TPA", "A320neo", "OPO", "LIS", 277.0, 3.8, dep, arr);
+        f.holdForSaga();
+        when(repository.findById(f.getFlightNumber())).thenReturn(Optional.of(f));
+        when(repository.save(f)).thenReturn(f);
+
+        assertThat(service.confirm(f.getFlightNumber()).status()).isEqualTo("SCHEDULED");
+        assertThat(service.confirm(f.getFlightNumber()).revision()).isEqualTo(2);
+        verify(replicationOutbox, times(1)).flightChanged(f);
+    }
+
+    @Test
+    void compensationOfT1RejectsThePendingFlightOnce() {
+        ScheduledFlight f = new ScheduledFlight("r", "CS-TPA", "A320neo", "OPO", "LIS", 277.0, 3.8, dep, arr);
+        f.holdForSaga();
+        when(repository.findById(f.getFlightNumber())).thenReturn(Optional.of(f));
+        when(repository.save(f)).thenReturn(f);
+
+        assertThat(service.reject(f.getFlightNumber()).status()).isEqualTo("REJECTED");
+        assertThat(service.reject(f.getFlightNumber()).status()).isEqualTo("REJECTED");
+        verify(replicationOutbox, times(1)).flightChanged(f);
+    }
+
+    @Test
+    void aScheduledFlightCannotBeRejectedNorAPendingOneCancelled() {
+        ScheduledFlight scheduled = new ScheduledFlight("r", "CS-TPA", "A320neo", "OPO", "LIS", 277.0, 3.8, dep, arr);
+        ScheduledFlight pending = new ScheduledFlight("r", "CS-TPA", "A320neo", "OPO", "LIS", 277.0, 3.8, dep, arr);
+        pending.holdForSaga();
+
+        assertThatThrownBy(scheduled::reject).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(pending::cancel).isInstanceOf(IllegalStateException.class);
+    }
 }

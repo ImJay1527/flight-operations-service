@@ -42,10 +42,12 @@ ask its peers **before** answering 404 (so callers can treat 404 as final).
   "modelName": "A320neo",
   "maxRange": 6300.0,
   "fuelCapacity": 24000.0,
-  "activeCapacity": 160
+  "activeCapacity": 160,
+  "minRunwayLengthMeters": 2100,
+  "certificationCategory": "CAT_C"
 }
 ```
-`status` ∈ `AVAILABLE | IN_FLIGHT | UNDER_MAINTENANCE | INACTIVE`
+`status` ∈ `AVAILABLE | IN_FLIGHT | UNDER_MAINTENANCE | INACTIVE`. `minRunwayLengthMeters` and `certificationCategory` (of the aircraft model) were added in Assignment 3 for step T2 and rule R2; `aircraft.created` carries them too, so `flight-operations-service` keeps them in its copy of the aircraft.
 
 ### Airports & Routes
 
@@ -128,7 +130,9 @@ Each service publishes only its own entity's keys.
 ### Published by Flight Operations
 
 `flight.scheduled` (`FlightScheduledEvent`), `flight.cancelled` (`FlightCancelledEvent`),
-`flight.completed` (`FlightCompletedEvent`), each the flight after the change:
+`flight.completed` (`FlightCompletedEvent`), each the flight after the change. Assignment 3 adds `flight.pending`
+(`FlightPendingEvent`, step T1 of the SFO saga) and `flight.rejected` (`FlightRejectedEvent`, its compensation); a
+flight scheduled through the saga is announced with `flight.pending` and then `flight.scheduled` or `flight.rejected`:
 
 ```json
 {
@@ -189,6 +193,128 @@ its own copy of the airports and routes, instead of calling `GET /internal/route
 is ignored (that route is read from the REST API). A change of an airport or route not in the copy yet is ignored
 too. Same order rule and REST fallback as for the aircraft.
 
+## SFO Saga (AMQP, Assignment 3)
+
+The orchestrator is in `flight-operations-service` (steps T1 and T4 are local there). Commands and replies go
+through the `aisafe.events` exchange as plain JSON. Every command has a new `eventId`, compensations too; a command
+sent again because its reply did not come keeps its `eventId`. The replies of T2 and T3 go to one queue shared by
+the orchestrator's replicas, `saga.sfo.replies` (dead letters: `saga.sfo.replies.dlq`); a reply whose `eventId` is
+not the one of the command the saga waits for (a duplicate, or late) is ignored.
+
+A participant that gets a command it has already handled must not change anything, but should send its reply
+again (the same `result`): the first reply may have been lost, which is why the command came again.
+
+### Step T2 (Airports & Routes)
+
+| Routing key | Direction | Meaning |
+|---|---|---|
+| `saga.sfo.t2.command` | orchestrator → Airports | `ReserveSlot` |
+| `saga.sfo.t2.compensate` | orchestrator → Airports | `ReleaseSlot` (compensation of T2) |
+| `saga.sfo.t2.reply` | Airports → orchestrator | result of either command |
+
+Airports consumes both commands from one queue shared by its replicas, `saga.sfo.t2.commands` (dead letters:
+`saga.sfo.t2.dlq`), so each command is handled once.
+
+**Command**
+
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-5678",
+  "step": "T2",
+  "action": "ReserveSlot",
+  "routeId": "route-opo-lis",
+  "flightNumber": "TP100",
+  "departure": "2026-12-22T10:00:00Z",
+  "arrival": "2026-12-22T11:00:00Z",
+  "certificationCategory": "CAT_C",
+  "minRunwayLengthMeters": 2100
+}
+```
+
+- `eventId` must be new for every command (a compensation is a new command with its own `eventId`). A command
+  whose `eventId` was already handled is acknowledged and ignored: no change, no second reply.
+- `certificationCategory` and `minRunwayLengthMeters` are those of the aircraft model (from the
+  `aircraft-maintenance-service` data the orchestrator already holds), so T2 makes no HTTP call during the saga.
+- For `ReleaseSlot` only `sagaId`, `eventId` and `action` are needed.
+- A message that is not valid JSON, or has no `sagaId`/`eventId`, goes straight to `saga.sfo.t2.dlq`.
+- `departure` and `arrival` are ISO-8601 instants in UTC.
+
+**Checks of `ReserveSlot`, in order** (the first one that fails is the `reason`):
+
+1. the route exists and is `ACTIVE`;
+2. both airports are `OPERATIONAL` and certified for `certificationCategory`;
+3. rule R2 (group 8): the longest runway of each airport is at least `minRunwayLengthMeters`;
+4. a departure slot is free at the origin airport in the UTC hour of `departure`.
+
+**Reply**
+
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-5678",
+  "step": "T2",
+  "routeId": "route-opo-lis",
+  "result": "RESERVED",
+  "reason": "Departure slot reserved at OPO for 2026-12-22T10:00:00Z",
+  "occurredAt": "2026-12-22T09:00:01Z"
+}
+```
+
+`result` is `RESERVED` or `REJECTED` for `ReserveSlot`, and `RELEASED` for `ReleaseSlot` (also when there was
+nothing to release). `eventId` is the one of the command being answered.
+
+### Step T3 (Aircraft & Maintenance)
+
+| Routing key | Direction | Meaning |
+|---|---|---|
+| `saga.sfo.t3.command` | orchestrator → Aircraft | `ReserveAircraft` |
+| `saga.sfo.t3.compensate` | orchestrator → Aircraft | `ReleaseAircraft` (compensation of T3) |
+| `saga.sfo.t3.reply` | Aircraft → orchestrator | result of either command |
+
+Aircraft consumes both commands from one queue shared by its replicas, `saga.sfo.t3.commands` (dead letters:
+`saga.sfo.t3.dlq`). T3 is the pivot of the SFO saga: once it is `RESERVED` the saga only goes forward (T4), so the
+orchestrator does not send `ReleaseAircraft` in the SFO saga; it is there for other flows (e.g. GAUM).
+
+**Command**
+
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-t3-1",
+  "step": "T3",
+  "action": "ReserveAircraft",
+  "aircraftRegistration": "CS-TPA",
+  "flightNumber": "TP100",
+  "departure": "2026-12-22T10:00:00Z",
+  "arrival": "2026-12-22T11:00:00Z"
+}
+```
+
+Checks: the aircraft is airworthy (`AVAILABLE`, no maintenance due within `[departure, arrival]`) and has a turnaround
+of at least 38 minutes (30 + G, G = 8) before and after any other operation of the same aircraft.
+
+**Reply** (this message contract is verified with Pact, variant D0)
+
+```json
+{
+  "sagaId": "saga-1234",
+  "eventId": "evt-t3-1",
+  "step": "T3",
+  "aircraftRegistration": "CS-TPA",
+  "result": "RESERVED",
+  "reason": "Aircraft reserved for flight window",
+  "occurredAt": "2026-12-22T09:00:02Z"
+}
+```
+
+`result` is `RESERVED` or `REJECTED` for `ReserveAircraft`, and `RELEASED` for `ReleaseAircraft`.
+
+### Order of the steps
+
+T1 (flight `PENDING`, here) → T2 (slot) → T3 (aircraft) → T4 (flight `SCHEDULED`, here). T2 is rejected → T1 is
+compensated (flight `REJECTED`). T3 is rejected → `ReleaseSlot`, then T1 is compensated.
+
 ## Shared bootstrap data
 
 So the sample data lines up across services, use these fixed identifiers:
@@ -197,5 +323,7 @@ So the sample data lines up across services, use these fixed identifiers:
 |---|---|
 | Routes | `route-opo-lis` (OPO→LIS, 277 km, min range 350, min capacity 100), `route-lis-mad` (LIS→MAD, 502 km, 600, 150), `route-mad-opo` (MAD→OPO, 420 km, 500, 120) |
 | Airports | `OPO`, `LIS`, `MAD` (operational, certified for at least `A320neo` and `737 MAX`) |
+| Airports (A3) | all certified for category `CAT_C` only (A320neo, 737 MAX); `HOR` (Horta, runway 1700 m) and `route-lis-hor` (LIS→HOR) for the R2 rejection scenario |
 | Aircraft | `CS-TPA` (A320neo), `CS-TPB` (737 MAX), `CS-TPC` (A320neo), `CS-TPD` (777X), `CS-TPE` (A350) |
 | Models | same specs as the PSOFT bootstrap (e.g. A320neo: fuel 24000, range 6300; 737 MAX: fuel 26000, range 6500) |
+| Models (A3) | `A320neo` (`CAT_C`, min runway 2100 m), `737 MAX` (`CAT_C`, 2300), `A350` (`CAT_E`, 2800), `777X` (`CAT_E`, 3100) |

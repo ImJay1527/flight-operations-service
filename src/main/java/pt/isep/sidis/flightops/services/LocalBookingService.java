@@ -17,6 +17,7 @@ import pt.isep.sidis.flightops.replication.ReplicationOutbox;
 import pt.isep.sidis.flightops.repositories.ScheduledFlightRepository;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 /**
  * Changes made on this instance. Booking: the scheduling rules, the per-aircraft lock and the overlap checks; used for
@@ -38,6 +39,13 @@ public class LocalBookingService {
 
     @Transactional
     public FlightView book(ScheduleFlightCommand command) {
+        if (command.flightNumber() != null) {
+            // SFO step T1 run again (retried, or resumed by another replica): the flight is already booked
+            ScheduledFlight existing = scheduledFlightRepository.findById(command.flightNumber()).orElse(null);
+            if (existing != null) {
+                return FlightView.of(existing);
+            }
+        }
         String routeId = command.routeId();
         String aircraftRegistration = command.aircraftRegistration();
         LocalDateTime departureTime = command.departureTime();
@@ -95,17 +103,21 @@ public class LocalBookingService {
         }
         // Peers can still hold flights of this aircraft (booked while its owner was down): best-effort check
         boolean overlapsOnPeer = flightQueryService.activeOnPeers(aircraft.registrationNumber()).stream()
-                .anyMatch(f -> FlightStatus.SCHEDULED.name().equals(f.status())
+                .anyMatch(f -> FlightStatus.valueOf(f.status()).holdsAircraft()
                         && !f.scheduledDeparture().isAfter(bufferedArrival)
                         && !f.scheduledArrival().isBefore(bufferedDeparture));
         if (overlapsOnPeer) {
             throw new IllegalStateException("The aircraft is already scheduled...");
         }
 
-        ScheduledFlight newFlight = new ScheduledFlight(
+        String flightNumber = command.flightNumber() != null ? command.flightNumber() : UUID.randomUUID().toString();
+        ScheduledFlight newFlight = new ScheduledFlight(flightNumber,
                 route.routeId(), aircraft.registrationNumber(), modelName,
                 origin.iataCode(), destination.iataCode(), route.distanceKm(), aircraft.fuelBurnRate(),
                 departureTime, arrivalTime);
+        if (command.pending()) {
+            newFlight.holdForSaga();
+        }
         return changed(scheduledFlightRepository.save(newFlight));
     }
 
@@ -117,6 +129,22 @@ public class LocalBookingService {
                     flight.cancel();
                     return changed(scheduledFlightRepository.save(flight));
                 })
+                .orElse(null);
+    }
+
+    /** SFO step T4 on this instance's copy of a flight; null if it is not here. Repeating it changes nothing. */
+    @Transactional
+    public FlightView confirm(String flightNumber) {
+        return scheduledFlightRepository.findById(flightNumber)
+                .map(flight -> flight.confirm() ? changed(scheduledFlightRepository.save(flight)) : FlightView.of(flight))
+                .orElse(null);
+    }
+
+    /** Compensation of SFO step T1 on this instance's copy of a flight; null if it is not here. Idempotent. */
+    @Transactional
+    public FlightView reject(String flightNumber) {
+        return scheduledFlightRepository.findById(flightNumber)
+                .map(flight -> flight.reject() ? changed(scheduledFlightRepository.save(flight)) : FlightView.of(flight))
                 .orElse(null);
     }
 

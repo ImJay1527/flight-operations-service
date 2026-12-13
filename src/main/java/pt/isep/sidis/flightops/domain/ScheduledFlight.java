@@ -104,7 +104,48 @@ public class ScheduledFlight {
         this.status = FlightStatus.SCHEDULED;
     }
 
+    /** Step T1 of the SFO saga: the flight holds the aircraft but is not confirmed yet. Only before it is saved. */
+    public void holdForSaga() {
+        this.status = FlightStatus.PENDING;
+    }
+
+    /**
+     * Step T4 of the SFO saga: the pending flight becomes SCHEDULED. Retriable, so it may run more than once: a flight
+     * that is already SCHEDULED is left as it is (false).
+     */
+    public boolean confirm() {
+        if (this.status == FlightStatus.SCHEDULED) {
+            return false;
+        }
+        if (this.status != FlightStatus.PENDING) {
+            throw new IllegalStateException("Only a pending flight can be confirmed; this one is " + status + ".");
+        }
+        this.status = FlightStatus.SCHEDULED;
+        this.revision++;
+        return true;
+    }
+
+    /**
+     * Compensation of step T1: the saga failed, so the pending flight is REJECTED and frees its aircraft. Runs more
+     * than once without harm (false when already rejected).
+     */
+    public boolean reject() {
+        if (this.status == FlightStatus.REJECTED) {
+            return false;
+        }
+        if (this.status != FlightStatus.PENDING) {
+            throw new IllegalStateException("Only a pending flight can be rejected; this one is " + status + ".");
+        }
+        this.status = FlightStatus.REJECTED;
+        this.revision++;
+        return true;
+    }
+
     public void cancel() {
+        if (this.status == FlightStatus.PENDING || this.status == FlightStatus.REJECTED) {
+            throw new IllegalStateException("Cannot cancel a flight that is " + status
+                    + " (its scheduling saga decides what happens to it).");
+        }
         if (this.status == FlightStatus.CANCELED) {
             throw new IllegalStateException("This flight is already canceled.");
         }
@@ -120,6 +161,9 @@ public class ScheduledFlight {
      * but not before it has left).
      */
     public void complete(LocalDateTime now) {
+        if (this.status == FlightStatus.PENDING || this.status == FlightStatus.REJECTED) {
+            throw new IllegalStateException("Cannot complete a flight that is " + status + ".");
+        }
         if (this.status == FlightStatus.CANCELED) {
             throw new IllegalStateException("Cannot complete a canceled flight.");
         }
@@ -147,7 +191,8 @@ public class ScheduledFlight {
 
     /**
      * Takes over the state of another instance's copy if that one is newer: higher revision, or on a tie a later
-     * status (a flight only ever goes from SCHEDULED to CANCELED or COMPLETED). Every instance applies the same rule,
+     * status (a flight only ever goes from PENDING to SCHEDULED or REJECTED, and from SCHEDULED to CANCELED or
+     * COMPLETED). Every instance applies the same rule,
      * so all copies end up equal whatever order the updates arrive in. False if nothing changed.
      */
     public boolean updateFromCopy(FlightStatus otherStatus, long otherRevision) {
