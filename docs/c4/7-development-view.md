@@ -2,9 +2,11 @@
 | Group | Package | Classes | Purpose | Imports (besides `common`) |
 |---|---|---|---|---|
 | Entry points | `api` | 7 | REST controllers | `api.dto`, `cluster`, `replication`, `repositories`, `services` |
+| Entry points | `api.v3` | 1 | REST API v3 (Assignment 3) | `saga` |
 | Entry points | `monitoring` | 6 | monitoring API, dashboard | `cluster`, `domain`, `messaging`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
 | Entry points | `security` | 5 | sign-in, users | - |
 | Entry points | `bootstrap` | 1 | sample data | `cluster`, `domain`, `repositories`, `security` |
+| Sagas (orchestration) | `saga` | 9 | SFO saga orchestrator: shared saga store, commands, replies | `clients`, `messaging`, `services` |
 | Application | `services` | 14 | business logic | `api.dto`, `clients`, `cluster`, `domain`, `events`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
 | Messaging (AMQP) | `messaging` | 8 | AMQP (RabbitMQ): outbox relay, events of every service, consumer | `api.dto`, `clients`, `domain`, `events`, `readmodel`, `repositories` |
 | Read side (CQRS) | `readmodel` | 13 | CQRS read side: read database (MongoDB), projections, sync | `api.dto`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
