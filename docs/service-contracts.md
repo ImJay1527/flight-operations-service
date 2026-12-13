@@ -233,7 +233,7 @@ Airports consumes both commands from one queue shared by its replicas, `saga.sfo
 ```
 
 - `eventId` must be new for every command (a compensation is a new command with its own `eventId`). A command
-  whose `eventId` was already handled is acknowledged and ignored: no change, no second reply.
+  whose `eventId` was already handled changes nothing, and its stored reply is sent again (same `result`).
 - `certificationCategory` and `minRunwayLengthMeters` are those of the aircraft model (from the
   `aircraft-maintenance-service` data the orchestrator already holds), so T2 makes no HTTP call during the saga.
 - For `ReleaseSlot` only `sagaId`, `eventId` and `action` are needed.
