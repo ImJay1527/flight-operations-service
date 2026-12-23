@@ -39,7 +39,7 @@ public class ScheduledFlightController {
     private final FlightQueries queries;
     private final ScheduledFlightModelAssembler assembler;
 
-    @Operation(summary = "US212: Assign an aircraft to a route for a specific date and time",
+    @Operation(deprecated = true, summary = "US212: Assign an aircraft to a route for a specific date and time",
                description = "Creates a new scheduled flight ensuring no time overlap for the aircraft. Requires ATCC role.")
     @ApiResponses(value = {
         @ApiResponse(responseCode = "201", description = "Scheduled flight created; the Location header is its URL"),
@@ -71,7 +71,7 @@ public class ScheduledFlightController {
                 .body(assembler.toModel(booking.flight()));
     }
 
-    @Operation(summary = "US213: View all scheduled flights for a specific aircraft",
+    @Operation(deprecated = true, summary = "US213: View all scheduled flights for a specific aircraft",
                description = "Returns a HATEOAS collection of all scheduled flights associated with a given aircraft registration. Requires ATCC role.")
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "List of scheduled flights returned successfully"),
@@ -94,7 +94,7 @@ public class ScheduledFlightController {
         return ResponseEntity.ok(collectionModel);
     }
 
-    @Operation(summary = "US213: Get a scheduled flight by its flight number",
+    @Operation(deprecated = true, summary = "US213: Get a scheduled flight by its flight number",
                description = "Returns a specific scheduled flight using its generated flight number. Requires ATCC role.")
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Scheduled flight returned successfully"),
@@ -115,7 +115,7 @@ public class ScheduledFlightController {
                 .body(assembler.toModel(lookup.flight()));
     }
 
-    @Operation(summary = "Bonus: Cancel a scheduled flight",
+    @Operation(deprecated = true, summary = "Bonus: Cancel a scheduled flight",
                description = "Cancels a scheduled flight, freeing up the aircraft for other assignments. Requires ATCC role.")
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Flight canceled successfully"),
@@ -134,7 +134,7 @@ public class ScheduledFlightController {
         return ResponseEntity.ok(assembler.toModel(canceledFlight));
     }
 
-    @Operation(summary = "Mark a flight as completed (landed)",
+    @Operation(deprecated = true, summary = "Mark a flight as completed (landed)",
                description = "Command: the flight has landed. Only a scheduled flight, and not before its scheduled "
                        + "departure. Publishes flight.completed on the message broker (Aircraft & Maintenance adds the "
                        + "flight hours). Requires ATCC role.")
@@ -154,7 +154,7 @@ public class ScheduledFlightController {
     }
 
 
-    @Operation(summary = "Bonus: Get upcoming departures (Departures Board)",
+    @Operation(deprecated = true, summary = "Bonus: Get upcoming departures (Departures Board)",
                description = "Retrieves a list of upcoming flights departing from a specific airport within the next N hours. Requires BACKOFFICE_OPERATOR or ATCC role.")
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "List of departures returned successfully"),
