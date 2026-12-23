@@ -7,11 +7,13 @@ import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import pt.isep.sidis.flightops.clients.AircraftDirectory;
+import pt.isep.sidis.flightops.clients.RouteDirectory;
 import pt.isep.sidis.flightops.messaging.MessagingConfig;
 import pt.isep.sidis.flightops.services.FlightCommandService;
 
@@ -47,11 +49,13 @@ public class SagaConfig {
 
     @Bean
     SfoOrchestrator sfoOrchestrator(SagaStore store, FlightCommandService commands, AircraftDirectory aircraft,
+                                    @Qualifier(RouteDirectory.REMOTE) RouteDirectory airportsRoutes,
                                     SagaCommandRelay relay, ObjectMapper json,
                                     @Value("${flightops.saga.sweep-interval-ms:5000}") long sweepIntervalMs,
                                     @Value("${flightops.saga.resend-after-ms:30000}") long resendAfterMs,
                                     @Value("${flightops.saga.t1-timeout-ms:60000}") long t1TimeoutMs) {
-        return new SfoOrchestrator(store, commands, aircraft, relay, json, sweepIntervalMs, resendAfterMs, t1TimeoutMs);
+        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, sweepIntervalMs,
+                resendAfterMs, t1TimeoutMs);
     }
 
     @Bean

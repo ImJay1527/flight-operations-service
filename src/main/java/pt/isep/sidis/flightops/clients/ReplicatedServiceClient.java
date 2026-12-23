@@ -87,4 +87,29 @@ public abstract class ReplicatedServiceClient {
         throw new ServiceUnavailableException(targetName + " could not be reached (" + instances.size()
                 + " instance(s) tried). Try again later.");
     }
+
+    /**
+     * One request to one instance, with the errors as they come: the caller adds the retry and the circuit breaker.
+     * Round-robin over the instances that look healthy; if none does, one of them is asked anyway, so that it is the
+     * caller's circuit breaker that decides when to stop.
+     */
+    protected <T> T getOnce(String path, Class<T> type, Object... uriVariables) {
+        if (instances.isEmpty()) {
+            throw new ServiceUnavailableException(targetName + " is not configured.");
+        }
+        int start = Math.floorMod(next.getAndIncrement(), instances.size());
+        Instance chosen = instances.get(start);
+        for (int i = 0; i < instances.size(); i++) {
+            Instance candidate = instances.get((start + i) % instances.size());
+            if (candidate.health().snapshot().healthy()) {
+                chosen = candidate;
+                break;
+            }
+        }
+        RestClient client = chosen.client();
+        return caller.once(chosen.health(), () -> client.get().uri(path, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtUtils.generateServiceToken(CALLER_NAME))
+                .retrieve()
+                .body(type));
+    }
 }

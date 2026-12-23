@@ -43,9 +43,33 @@ public class ResilientCaller {
 
     /** {@link #attempt}, recorded in the metrics (PL3 p.19). */
     public <T> T call(EndpointHealth endpoint, boolean idempotent, Supplier<T> request) {
+        return recorded(endpoint, () -> attempt(endpoint, idempotent, request));
+    }
+
+    /**
+     * One request, with no retry and no circuit breaker of its own: for calls whose resilience is decided elsewhere
+     * ({@link AirportsRoutesGuard}). The instance's health and the metrics are still updated.
+     */
+    public <T> T once(EndpointHealth endpoint, Supplier<T> request) {
+        return recorded(endpoint, () -> {
+            try {
+                T result = request.get();
+                endpoint.recordSuccess();
+                return result;
+            } catch (HttpClientErrorException | HttpServerErrorException.NotImplemented e) {
+                endpoint.recordSuccess();   // it answered: alive
+                throw e;
+            } catch (RestClientException e) {
+                endpoint.recordFailure(e.getMessage());
+                throw e;
+            }
+        });
+    }
+
+    private <T> T recorded(EndpointHealth endpoint, Supplier<T> call) {
         long start = System.nanoTime();
         try {
-            T result = attempt(endpoint, idempotent, request);
+            T result = call.get();
             metrics.recordRemoteCall(endpoint.group(), endpoint.url(), "success", start);
             return result;
         } catch (CircuitOpenException e) {

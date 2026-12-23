@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import pt.isep.sidis.flightops.clients.AircraftDirectory;
 import pt.isep.sidis.flightops.clients.AircraftInfo;
+import pt.isep.sidis.flightops.clients.RouteDirectory;
 import pt.isep.sidis.flightops.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.flightops.services.FlightCommandService;
 import pt.isep.sidis.flightops.services.ScheduleFlightCommand;
@@ -25,7 +26,9 @@ import java.util.concurrent.TimeUnit;
  *
  * <ul>
  *   <li>{@link #start}: T1 here (the flight is created PENDING on the instance that holds the aircraft), then the
- *       T2 command is queued. A T1 that is refused ends the saga at once (nothing to compensate).</li>
+ *       T2 command is queued. A T1 that is refused ends the saga at once (nothing to compensate). While Airports
+ *       &amp; Routes is unavailable no saga starts (503): T2 could not run, and its PENDING flight would hold the
+ *       aircraft for nothing. From T1 on, the saga makes no HTTP call to a participant.</li>
  *   <li>{@link #onReply}: a participant's reply moves the saga on. A reply whose eventId is not the one of the
  *       command the saga waits for (a duplicate, or one that arrives late) changes nothing.</li>
  *   <li>The local steps (T4, and the compensation of T1) are retried until they succeed: by the replica that took
@@ -43,6 +46,7 @@ public class SfoOrchestrator {
     private final SagaStore store;
     private final FlightCommandService commands;
     private final AircraftDirectory aircraft;
+    private final RouteDirectory airportsRoutes;
     private final SagaCommandRelay relay;
     private final ObjectMapper json;
     private final Duration resendAfter;
@@ -51,11 +55,12 @@ public class SfoOrchestrator {
             r -> new Thread(r, "saga-sweeper"));
 
     public SfoOrchestrator(SagaStore store, FlightCommandService commands, AircraftDirectory aircraft,
-                           SagaCommandRelay relay, ObjectMapper json, long sweepIntervalMs, long resendAfterMs,
+                           RouteDirectory airportsRoutes, SagaCommandRelay relay, ObjectMapper json, long sweepIntervalMs, long resendAfterMs,
                            long t1TimeoutMs) {
         this.store = store;
         this.commands = commands;
         this.aircraft = aircraft;
+        this.airportsRoutes = airportsRoutes;
         this.relay = relay;
         this.json = json;
         this.resendAfter = Duration.ofMillis(resendAfterMs);
@@ -73,6 +78,7 @@ public class SfoOrchestrator {
             throw new IllegalArgumentException("Arrival time must be after departure time.");
         }
         AircraftInfo info = aircraft.getAircraft(aircraftRegistration);   // this instance's copy: no call in the saga
+        airportsRoutes.getRoute(routeId);   // asks the service itself: 503 while it is unavailable, 404 if no such route
         SfoSaga saga = SfoSaga.start(routeId, aircraftRegistration, departure, arrival, info.certificationCategory(),
                 info.minRunwayLengthMeters(), startedBy);
         store.insert(saga, "Started by " + startedBy + ": flight " + saga.flightNumber() + ", aircraft "

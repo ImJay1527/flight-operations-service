@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import pt.isep.sidis.flightops.clients.AircraftDirectory;
 import pt.isep.sidis.flightops.clients.AircraftInfo;
+import pt.isep.sidis.flightops.clients.RouteDirectory;
 import pt.isep.sidis.flightops.common.exceptions.ServiceUnavailableException;
 import pt.isep.sidis.flightops.services.FlightCommandService;
 import pt.isep.sidis.flightops.services.ScheduleFlightCommand;
@@ -31,6 +32,7 @@ class SfoOrchestratorTest {
     private final ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule());
     private final FlightCommandService commands = mock(FlightCommandService.class);
     private final AircraftDirectory aircraft = mock(AircraftDirectory.class);
+    private final RouteDirectory airportsRoutes = mock(RouteDirectory.class);
     private final SagaCommandRelay relay = mock(SagaCommandRelay.class);
     private final LocalDateTime departure = LocalDateTime.of(2027, 1, 15, 10, 0);
     private final LocalDateTime arrival = departure.plusHours(1);
@@ -48,7 +50,7 @@ class SfoOrchestratorTest {
 
     /** Another replica of the service: its own orchestrator, the same saga store. */
     private SfoOrchestrator replica() {
-        return new SfoOrchestrator(store, commands, aircraft, relay, json, 3_600_000, 30_000, 60_000);
+        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, 3_600_000, 30_000, 60_000);
     }
 
     @AfterEach
@@ -89,6 +91,16 @@ class SfoOrchestratorTest {
         assertThat(t2.get("minRunwayLengthMeters").asInt()).isEqualTo(2100);
         assertThat(t2.get("departure").asText()).isEqualTo("2027-01-15T10:00:00Z");
         verify(relay, atLeastOnce()).wakeUp();
+    }
+
+    @Test
+    void withAirportsAndRoutesUnavailableNoSagaStarts() {
+        when(airportsRoutes.getRoute("route-opo-lis")).thenThrow(new ServiceUnavailableException("circuit open"));
+
+        assertThatThrownBy(this::started).isInstanceOf(ServiceUnavailableException.class);
+
+        verify(commands, never()).handle(any(ScheduleFlightCommand.class));   // no PENDING flight left behind
+        verifyNoInteractions(relay);
     }
 
     @Test
