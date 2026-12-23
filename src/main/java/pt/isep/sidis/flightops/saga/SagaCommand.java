@@ -35,7 +35,7 @@ public record SagaCommand(String eventId, String routingKey, String payload) {
         return of(T2_COMMAND, body, json);
     }
 
-    /** Compensation of T2. */
+    /** Compensation of T2; also sent when a scheduled flight is cancelled. */
     static SagaCommand releaseSlot(SfoSaga saga, ObjectMapper json) {
         Map<String, Object> body = base(saga, "T2", "ReleaseSlot");
         body.put("routeId", saga.routeId());
@@ -51,6 +51,15 @@ public record SagaCommand(String eventId, String routingKey, String payload) {
         body.put("departure", utc(saga.departure()));
         body.put("arrival", utc(saga.arrival()));
         return of(T3_COMMAND, body, json);
+    }
+
+    /** Gives the aircraft back when a scheduled flight is cancelled (never inside the saga: T3 is its pivot). */
+    static SagaCommand releaseAircraft(SfoSaga saga, ObjectMapper json) {
+        Map<String, Object> body = base(saga, "T3", "ReleaseAircraft");
+        body.put("aircraftRegistration", saga.aircraftRegistration());
+        body.put("flightNumber", saga.flightNumber());
+        body.put("reason", "Flight cancelled");
+        return of(T3_COMPENSATE, body, json);
     }
 
     private static Map<String, Object> base(SfoSaga saga, String step, String action) {

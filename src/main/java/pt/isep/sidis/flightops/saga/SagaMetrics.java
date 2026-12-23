@@ -17,6 +17,7 @@ public class SagaMetrics {
     private final Counter refused;
     private final Counter completed;
     private final Counter compensated;
+    private final Counter cancelled;
     private final Timer completedDuration;
     private final Timer compensatedDuration;
 
@@ -27,6 +28,8 @@ public class SagaMetrics {
         completed = Counter.builder("sfo.saga.completed").description("SFO sagas that ended SCHEDULED").register(registry);
         compensated = Counter.builder("sfo.saga.compensated")
                 .description("SFO sagas that ended REJECTED after compensating").register(registry);
+        cancelled = Counter.builder("sfo.saga.cancelled")
+                .description("Cancelled flights whose slot and aircraft were released").register(registry);
         completedDuration = duration(registry, "completed");
         compensatedDuration = duration(registry, "compensated");
     }
@@ -46,6 +49,10 @@ public class SagaMetrics {
 
     void refused() {
         refused.increment();
+    }
+
+    void cancelled() {
+        cancelled.increment();
     }
 
     void completed(SfoSaga saga) {

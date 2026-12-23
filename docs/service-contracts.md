@@ -149,6 +149,7 @@ flight scheduled through the saga is announced with `flight.pending` and then `f
   "fuelBurnRate": 3.8095,
   "scheduledDeparture": "2026-11-20T13:54:00",
   "scheduledArrival": "2026-11-20T14:45:00",
+  "estimatedDeparture": "2026-11-20T13:54:00",
   "status": "COMPLETED",
   "revision": 2,
   "durationHours": 0.85
@@ -273,8 +274,10 @@ nothing to release). `eventId` is the one of the command being answered.
 | `saga.sfo.t3.reply` | Aircraft → orchestrator | result of either command |
 
 Aircraft consumes both commands from one queue shared by its replicas, `saga.sfo.t3.commands` (dead letters:
-`saga.sfo.t3.dlq`). T3 is the pivot of the SFO saga: once it is `RESERVED` the saga only goes forward (T4), so the
-orchestrator does not send `ReleaseAircraft` in the SFO saga; it is there for other flows (e.g. GAUM).
+`saga.sfo.t3.dlq`). T3 is the pivot of the SFO saga: once it is `RESERVED` the saga only goes forward (T4), so
+`ReleaseAircraft` is never sent while a flight is being scheduled. It is sent when a scheduled flight is cancelled
+later (see "Cancelling a scheduled flight"). It carries `sagaId`, `eventId`, `step`, `action`,
+`aircraftRegistration`, `flightNumber` and `reason`.
 
 **Command**
 
@@ -314,6 +317,12 @@ of at least 38 minutes (30 + G, G = 8) before and after any other operation of t
 
 T1 (flight `PENDING`, here) → T2 (slot) → T3 (aircraft) → T4 (flight `SCHEDULED`, here). T2 is rejected → T1 is
 compensated (flight `REJECTED`). T3 is rejected → `ReleaseSlot`, then T1 is compensated.
+
+### Cancelling a scheduled flight
+
+The orchestrator consumes `flight.cancelled` (queue `saga.sfo.flight-cancelled`) and gives back what the flight's saga
+reserved: `ReleaseAircraft`, and after its reply `ReleaseSlot`, with the `sagaId` that made the reservations and the
+messages described above. The participants need nothing new. A flight booked with API v2 has no saga, so nothing is sent.
 
 ## Shared bootstrap data
 

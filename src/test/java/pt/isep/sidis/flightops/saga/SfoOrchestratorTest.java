@@ -162,6 +162,81 @@ class SfoOrchestratorTest {
         assertThat(reload(saga).reason()).startsWith("T3 rejected");
     }
 
+    private SfoSaga scheduled() {
+        SfoSaga saga = started();
+        reply(saga, "T2", SagaReply.RESERVED);
+        reply(saga, "T3", SagaReply.RESERVED);
+        return saga;
+    }
+
+    @Test
+    void aCancelledFlightReleasesTheAircraftAndThenTheSlot() throws Exception {
+        SfoSaga saga = scheduled();
+
+        sfo.onFlightCancelled(saga.flightNumber());
+
+        assertThat(reload(saga).state()).isEqualTo(SagaState.RELEASING_T3);
+        assertThat(reload(saga).pendingRoutingKey()).isEqualTo(SagaCommand.T3_COMPENSATE);
+        assertThat(command(saga).get("action").asText()).isEqualTo("ReleaseAircraft");
+        assertThat(command(saga).get("aircraftRegistration").asText()).isEqualTo("CS-TPA");
+
+        reply(saga, "T3", SagaReply.RELEASED);
+
+        assertThat(reload(saga).state()).isEqualTo(SagaState.RELEASING_T2);
+        assertThat(reload(saga).pendingRoutingKey()).isEqualTo(SagaCommand.T2_COMPENSATE);
+        assertThat(command(saga).get("action").asText()).isEqualTo("ReleaseSlot");
+
+        reply(saga, "T2", SagaReply.RELEASED);
+
+        assertThat(reload(saga).state()).isEqualTo(SagaState.CANCELED);
+        assertThat(count("sfo.saga.cancelled")).isEqualTo(1);
+        assertThat(count("sfo.saga.compensated")).isZero();   // the saga itself had succeeded
+        verify(commands, never()).reject(any());
+    }
+
+    @Test
+    void theCancellationDeliveredTwiceReleasesOnce() {
+        SfoSaga saga = scheduled();
+        sfo.onFlightCancelled(saga.flightNumber());
+        SfoSaga afterFirst = reload(saga);
+
+        sfo.onFlightCancelled(saga.flightNumber());
+
+        assertThat(reload(saga).version()).isEqualTo(afterFirst.version());
+        assertThat(reload(saga).pendingEventId()).isEqualTo(afterFirst.pendingEventId());
+    }
+
+    @Test
+    void aReleaseWithoutReplyIsSentAgain() {
+        SfoSaga saga = scheduled();
+        sfo.onFlightCancelled(saga.flightNumber());
+        store.markSent(saga.sagaId(), reload(saga).pendingEventId());
+
+        sfo.sweep(Instant.now().plusSeconds(31));
+
+        assertThat(reload(saga).pendingSent()).isFalse();
+    }
+
+    @Test
+    void aFlightCancelledBeforeT4WasSavedIsReleasedToo() {
+        SfoSaga saga = started();
+        reply(saga, "T2", SagaReply.RESERVED);
+        doThrow(new ServiceUnavailableException("answer lost")).when(commands).confirm(any());
+        reply(saga, "T3", SagaReply.RESERVED);
+        assertThat(reload(saga).state()).isEqualTo(SagaState.CONFIRMING);
+
+        sfo.onFlightCancelled(saga.flightNumber());
+
+        assertThat(reload(saga).state()).isEqualTo(SagaState.RELEASING_T3);
+    }
+
+    @Test
+    void aCancelledFlightBookedWithoutASagaHasNothingToRelease() {
+        sfo.onFlightCancelled("booked-with-v2");
+
+        verifyNoInteractions(relay);
+    }
+
     @Test
     void t2RejectedByRuleR2CompensatesT1Only() {
         SfoSaga saga = started();

@@ -26,6 +26,7 @@ extended to the message broker in Assignment 2).
 | [0015](0015-query-instances.md) | Optional query instances: CQRS as separate processes | A2 | Accepted |
 | [0016](0016-resilience4j-airports-routes.md) | Resilience4j on the calls to Airports & Routes, and what happens while it is down | A3 | Accepted |
 | [0017](0017-api-v3-and-deprecation-of-v2.md) | API v3 with scheduled and estimated departure, and the end of v2 | A3 | Accepted |
+| [0018](0018-cancelling-releases-the-reservations.md) | Cancelling a flight releases its slot and its aircraft | A3 | Accepted |
 
 ## Template
 

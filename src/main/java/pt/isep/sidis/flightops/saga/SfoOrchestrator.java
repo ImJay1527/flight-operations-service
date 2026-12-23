@@ -31,6 +31,8 @@ import java.util.concurrent.TimeUnit;
  *       aircraft for nothing. From T1 on, the saga makes no HTTP call to a participant.</li>
  *   <li>{@link #onReply}: a participant's reply moves the saga on. A reply whose eventId is not the one of the
  *       command the saga waits for (a duplicate, or one that arrives late) changes nothing.</li>
+ *   <li>{@link #onFlightCancelled}: a flight the saga had scheduled was cancelled; its aircraft and its slot are
+ *       released.</li>
  *   <li>The local steps (T4, and the compensation of T1) are retried until they succeed: by the replica that took
  *       the reply, and else by any replica's sweep ({@code sweep-interval-ms}).</li>
  *   <li>The sweep also resumes the sagas of a replica that stopped: a command without a reply for
@@ -132,7 +134,37 @@ public class SfoOrchestrator {
             log.info("Saga {}: {}", saga.sagaId(), entry);
             if (saga.state().hasLocalStep()) {
                 runLocalStep(saga);
+            } else if (saga.state() == SagaState.CANCELED) {
+                metrics.cancelled();
             }
+            relay.wakeUp();
+            return;
+        }
+    }
+
+    /**
+     * The flight was cancelled (API v2 or v3, on any replica): what its saga reserved is released, T3 first and then
+     * T2. Idempotent: a repeated event finds the saga already releasing, or CANCELED. The saga may still be
+     * CONFIRMING, if the replica that did T4 stopped before saving it.
+     */
+    public void onFlightCancelled(String flightNumber) {
+        for (int attempt = 1; ; attempt++) {
+            SfoSaga saga = store.findByFlight(flightNumber).orElse(null);
+            if (saga == null || (saga.state() != SagaState.SCHEDULED && saga.state() != SagaState.CONFIRMING)) {
+                log.debug("Flight {} cancelled: nothing to release ({})", flightNumber,
+                        saga == null ? "no saga" : saga.state());
+                return;
+            }
+            saga.send(SagaState.RELEASING_T3, SagaCommand.releaseAircraft(saga, json));
+            try {
+                store.update(saga, "Flight " + flightNumber + " cancelled; ReleaseAircraft sent");
+            } catch (OptimisticLockingFailureException conflict) {
+                if (attempt >= MAX_CONFLICT_RETRIES) {
+                    throw conflict;
+                }
+                continue;
+            }
+            log.info("Saga {}: flight {} cancelled, releasing its aircraft and its slot", saga.sagaId(), flightNumber);
             relay.wakeUp();
             return;
         }
@@ -163,6 +195,14 @@ public class SfoOrchestrator {
             case COMPENSATING_T2 -> {
                 saga.moveTo(SagaState.REJECTING);
                 return "T2 compensated (" + result + "); compensating T1";
+            }
+            case RELEASING_T3 -> {
+                saga.send(SagaState.RELEASING_T2, SagaCommand.releaseSlot(saga, json));
+                return "Aircraft released (" + result + "); ReleaseSlot sent";
+            }
+            case RELEASING_T2 -> {
+                saga.moveTo(SagaState.CANCELED);
+                return "Slot released (" + result + "); flight " + saga.flightNumber() + " CANCELED";
             }
             default -> throw new IllegalStateException("Saga " + saga.sagaId() + " does not wait for a reply");
         }
@@ -209,7 +249,7 @@ public class SfoOrchestrator {
             runLocalStep(saga);
         }
         for (SfoSaga saga : store.inStatesSince(EnumSet.of(SagaState.AWAITING_T2, SagaState.AWAITING_T3,
-                SagaState.COMPENSATING_T2), now.minus(resendAfter), 50)) {
+                SagaState.COMPENSATING_T2, SagaState.RELEASING_T3, SagaState.RELEASING_T2), now.minus(resendAfter), 50)) {
             if (saga.pendingSent() && store.markForResend(saga.sagaId(), saga.pendingEventId())) {
                 log.warn("Saga {}: no reply to {} for {} s, sending it again", saga.sagaId(), saga.pendingRoutingKey(),
                         resendAfter.toSeconds());

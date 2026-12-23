@@ -49,7 +49,7 @@ The reports (`/api/fuel-efficiency`, `/api/aircraft-utilization`) did not change
 - Two representations of the same flight are maintained until the sunset date.
 - A booking made with v2 does not run the saga: it checks this service's own flights, but reserves neither a slot (T2)
   nor the aircraft in Aircraft & Maintenance (T3). Clients that need those guarantees must use v3.
-- Cancelling a flight does not run a saga either: it only publishes `flight.cancelled`.
+- Cancelling is the same in both versions; the reservations of a flight scheduled with v3 are released ([0018](0018-cancelling-releases-the-reservations.md)).
 
 ## Evidence
 

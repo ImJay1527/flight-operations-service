@@ -13,7 +13,11 @@ package pt.isep.sidis.flightops.saga;
  *       | refused           | REJECTED                | REJECTED
  *       v                   v                         v
  *    REJECTED <--T1 comp-- REJECTING <--RELEASED-- COMPENSATING_T2  (ReleaseSlot sent)
+ *
+ *   SCHEDULED --flight cancelled--> RELEASING_T3 --RELEASED--> RELEASING_T2 --RELEASED--> CANCELED
  * </pre>
+ * The last line is not a compensation of the saga, which had ended: the flight was cancelled later, so what its saga
+ * reserved in the other services is given back, in the reverse order.
  * The steps that change other services are commands and replies through the message broker; T1, T4 and the
  * compensation of T1 are local (on the instance that holds the aircraft's flights).
  */
@@ -30,18 +34,25 @@ public enum SagaState {
     COMPENSATING_T2,
     /** Compensation of T1 to do: the flight becomes REJECTED (retried until it succeeds). */
     REJECTING,
-    /** Finished: the flight is SCHEDULED. */
+    /** The flight was cancelled: ReleaseAircraft sent to Aircraft &amp; Maintenance, waiting for its reply. */
+    RELEASING_T3,
+    /** The flight was cancelled: ReleaseSlot sent to Airports &amp; Routes, waiting for its reply. */
+    RELEASING_T2,
+    /** Finished: the flight is SCHEDULED (it moves on only if the flight is cancelled later). */
     SCHEDULED,
+    /** Finished: the flight was cancelled, and its slot and aircraft were released. */
+    CANCELED,
     /** Finished: the flight was rejected and every completed step compensated. */
     REJECTED;
 
     public boolean isFinished() {
-        return this == SCHEDULED || this == REJECTED;
+        return this == SCHEDULED || this == REJECTED || this == CANCELED;
     }
 
     /** A command was sent and the saga waits for the participant's reply. */
     public boolean awaitsReply() {
-        return this == AWAITING_T2 || this == AWAITING_T3 || this == COMPENSATING_T2;
+        return this == AWAITING_T2 || this == AWAITING_T3 || this == COMPENSATING_T2 || this == RELEASING_T3
+                || this == RELEASING_T2;
     }
 
     /** A local step is left (T4 or the compensation of T1): any replica may do it. */
