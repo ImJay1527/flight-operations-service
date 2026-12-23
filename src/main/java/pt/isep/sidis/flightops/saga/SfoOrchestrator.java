@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.OptimisticLockingFailureException;
 import pt.isep.sidis.flightops.clients.AircraftDirectory;
 import pt.isep.sidis.flightops.clients.AircraftInfo;
@@ -52,6 +53,7 @@ public class SfoOrchestrator {
     private final SagaCommandRelay relay;
     private final ObjectMapper json;
     private final SagaMetrics metrics;
+    private final SagaTracing tracing;
     private final Duration resendAfter;
     private final Duration t1Timeout;
     private final ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(
@@ -59,7 +61,7 @@ public class SfoOrchestrator {
 
     public SfoOrchestrator(SagaStore store, FlightCommandService commands, AircraftDirectory aircraft,
                            RouteDirectory airportsRoutes, SagaCommandRelay relay, ObjectMapper json,
-                           SagaMetrics metrics, long sweepIntervalMs, long resendAfterMs, long t1TimeoutMs) {
+                           SagaMetrics metrics, SagaTracing tracing, long sweepIntervalMs, long resendAfterMs, long t1TimeoutMs) {
         this.store = store;
         this.commands = commands;
         this.aircraft = aircraft;
@@ -67,6 +69,7 @@ public class SfoOrchestrator {
         this.relay = relay;
         this.json = json;
         this.metrics = metrics;
+        this.tracing = tracing;
         this.resendAfter = Duration.ofMillis(resendAfterMs);
         this.t1Timeout = Duration.ofMillis(t1TimeoutMs);
         sweeper.scheduleWithFixedDelay(this::sweepSafely, sweepIntervalMs, sweepIntervalMs, TimeUnit.MILLISECONDS);
@@ -85,12 +88,21 @@ public class SfoOrchestrator {
         airportsRoutes.getRoute(routeId);   // asks the service itself: 503 while it is unavailable, 404 if no such route
         SfoSaga saga = SfoSaga.start(routeId, aircraftRegistration, departure, arrival, info.certificationCategory(),
                 info.minRunwayLengthMeters(), startedBy);
-        store.insert(saga, "Started by " + startedBy + ": flight " + saga.flightNumber() + ", aircraft "
-                + saga.aircraftRegistration() + ", route " + routeId);
+        saga.tracedBy(tracing.current());
+        try (MDC.MDCCloseable ignored = SagaTracing.logged(saga.sagaId())) {
+            return run(saga);
+        }
+    }
+
+    private SfoSaga run(SfoSaga saga) {
+        store.insert(saga, "Started by " + saga.startedBy() + ": flight " + saga.flightNumber() + ", aircraft "
+                + saga.aircraftRegistration() + ", route " + saga.routeId());
+        log.info("Saga {} started: flight {}, aircraft {}, route {}", saga.sagaId(), saga.flightNumber(),
+                saga.aircraftRegistration(), saga.routeId());
         metrics.started();
         try {
-            commands.handle(new ScheduleFlightCommand(routeId, saga.aircraftRegistration(), departure, arrival,
-                    saga.flightNumber(), true));
+            commands.handle(new ScheduleFlightCommand(saga.routeId(), saga.aircraftRegistration(), saga.departure(),
+                    saga.arrival(), saga.flightNumber(), true));
         } catch (IllegalArgumentException | IllegalStateException | ResourceNotFoundException refused) {
             saga.failBecause("T1 refused: " + refused.getMessage());
             saga.moveTo(SagaState.REJECTED);
@@ -111,6 +123,12 @@ public class SfoOrchestrator {
 
     /** A participant's reply. Idempotent: only the reply to the command the saga waits for changes it. */
     public void onReply(SagaReply reply) {
+        try (MDC.MDCCloseable ignored = SagaTracing.logged(reply.sagaId())) {
+            handle(reply);
+        }
+    }
+
+    private void handle(SagaReply reply) {
         for (int attempt = 1; ; attempt++) {
             SfoSaga saga = store.find(reply.sagaId()).orElse(null);
             if (saga == null) {
@@ -164,7 +182,10 @@ public class SfoOrchestrator {
                 }
                 continue;
             }
-            log.info("Saga {}: flight {} cancelled, releasing its aircraft and its slot", saga.sagaId(), flightNumber);
+            try (MDC.MDCCloseable ignored = SagaTracing.logged(saga.sagaId())) {
+                log.info("Saga {}: flight {} cancelled, releasing its aircraft and its slot", saga.sagaId(),
+                        flightNumber);
+            }
             relay.wakeUp();
             return;
         }
@@ -246,7 +267,9 @@ public class SfoOrchestrator {
     void sweep(Instant now) {
         for (SfoSaga saga : store.inStatesSince(EnumSet.of(SagaState.CONFIRMING, SagaState.REJECTING),
                 now.minusSeconds(1), 50)) {
-            runLocalStep(saga);
+            try (MDC.MDCCloseable ignored = SagaTracing.logged(saga.sagaId())) {
+                runLocalStep(saga);
+            }
         }
         for (SfoSaga saga : store.inStatesSince(EnumSet.of(SagaState.AWAITING_T2, SagaState.AWAITING_T3,
                 SagaState.COMPENSATING_T2, SagaState.RELEASING_T3, SagaState.RELEASING_T2), now.minus(resendAfter), 50)) {

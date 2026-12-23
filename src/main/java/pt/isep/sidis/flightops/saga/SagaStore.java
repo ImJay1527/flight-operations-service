@@ -33,7 +33,7 @@ public class SagaStore {
 
     private static final String COLUMNS = "saga_id, flight_number, route_id, aircraft_registration, departure, arrival, "
             + "certification_category, min_runway_length_meters, started_by, created_at, state, pending_event_id, "
-            + "pending_routing_key, pending_payload, pending_sent, reason, version, updated_at";
+            + "pending_routing_key, pending_payload, pending_sent, reason, version, updated_at, traceparent";
 
     private final HikariDataSource dataSource;
     private final JdbcTemplate jdbc;
@@ -62,6 +62,7 @@ public class SagaStore {
                         + "pending_event_id VARCHAR(64), pending_routing_key VARCHAR(64), "
                         + "pending_payload VARCHAR(4000), pending_sent BOOLEAN NOT NULL, reason VARCHAR(1000), "
                         + "version INTEGER NOT NULL, updated_at BIGINT NOT NULL)",
+                "ALTER TABLE sfo_saga ADD COLUMN IF NOT EXISTS traceparent VARCHAR(64)",   // stores older than WP2
                 "CREATE INDEX IF NOT EXISTS sfo_saga_by_state ON sfo_saga (state, updated_at)",
                 "CREATE INDEX IF NOT EXISTS sfo_saga_by_flight ON sfo_saga (flight_number)",
                 "CREATE TABLE IF NOT EXISTS sfo_saga_log ("
@@ -81,12 +82,12 @@ public class SagaStore {
 
     public void insert(SfoSaga s, String entry) {
         transaction.executeWithoutResult(tx -> {
-            jdbc.update("INSERT INTO sfo_saga (" + COLUMNS + ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            jdbc.update("INSERT INTO sfo_saga (" + COLUMNS + ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     s.sagaId(), s.flightNumber(), s.routeId(), s.aircraftRegistration(),
                     Timestamp.valueOf(s.departure()), Timestamp.valueOf(s.arrival()), s.certificationCategory(),
                     s.minRunwayLengthMeters(), s.startedBy(), s.createdAt().toEpochMilli(), s.state().name(),
                     s.pendingEventId(), s.pendingRoutingKey(), s.pendingPayload(), s.pendingSent(), s.reason(),
-                    s.version(), s.updatedAt().toEpochMilli());
+                    s.version(), s.updatedAt().toEpochMilli(), s.traceparent());
             log(s, entry);
         });
     }
@@ -173,7 +174,7 @@ public class SagaStore {
             Instant.ofEpochMilli(rs.getLong("created_at")), SagaState.valueOf(rs.getString("state")),
             rs.getString("pending_event_id"), rs.getString("pending_routing_key"), rs.getString("pending_payload"),
             rs.getBoolean("pending_sent"), rs.getString("reason"), rs.getInt("version"),
-            Instant.ofEpochMilli(rs.getLong("updated_at")));
+            Instant.ofEpochMilli(rs.getLong("updated_at")), rs.getString("traceparent"));
 
     public record SagaLogEntry(Instant at, String state, String entry) {
     }

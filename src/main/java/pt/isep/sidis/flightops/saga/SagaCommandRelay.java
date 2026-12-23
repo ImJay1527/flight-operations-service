@@ -32,16 +32,18 @@ public class SagaCommandRelay {
     private final RabbitTemplate rabbit;
     private final String exchange;
     private final long confirmTimeoutMs;
+    private final SagaTracing tracing;
     private final ScheduledExecutorService thread = Executors.newSingleThreadScheduledExecutor(
             r -> new Thread(r, "saga-relay"));
     private final AtomicBoolean wakeUpQueued = new AtomicBoolean();
 
     public SagaCommandRelay(SagaStore store, RabbitTemplate rabbit, String exchange, long confirmTimeoutMs,
-                            long relayIntervalMs) {
+                            long relayIntervalMs, SagaTracing tracing) {
         this.store = store;
         this.rabbit = rabbit;
         this.exchange = exchange;
         this.confirmTimeoutMs = confirmTimeoutMs;
+        this.tracing = tracing;
         thread.scheduleWithFixedDelay(this::sendPendingSafely, relayIntervalMs, relayIntervalMs, TimeUnit.MILLISECONDS);
     }
 
@@ -88,8 +90,8 @@ public class SagaCommandRelay {
         }
     }
 
-    private static Message message(SfoSaga saga) {
-        return MessageBuilder.withBody(saga.pendingPayload().getBytes(StandardCharsets.UTF_8))
+    private Message message(SfoSaga saga) {
+        Message message = MessageBuilder.withBody(saga.pendingPayload().getBytes(StandardCharsets.UTF_8))
                 .setContentType(MessageProperties.CONTENT_TYPE_JSON)
                 .setContentEncoding(StandardCharsets.UTF_8.name())
                 .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
@@ -99,6 +101,8 @@ public class SagaCommandRelay {
                 .setHeader("eventId", saga.pendingEventId())
                 .setHeader("sagaId", saga.sagaId())
                 .build();
+        tracing.continueIn(saga, message.getMessageProperties());
+        return message;
     }
 
     @PreDestroy

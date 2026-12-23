@@ -65,6 +65,9 @@ class SagaIntegrationTest {
     /** Two replicas may send the same command at once: like the real services, handled once and answered again. */
     private static final Set<String> handled = ConcurrentHashMap.newKeySet();
 
+    /** The trace of every command: "flightNumber traceId". */
+    private static final Set<String> traces = ConcurrentHashMap.newKeySet();
+
     private static ConfigurableApplicationContext instance1;
     private static ConfigurableApplicationContext instance2;
     private static CachingConnectionFactory connection;
@@ -129,6 +132,8 @@ class SagaIntegrationTest {
             if (handled.add(command.get("eventId").asText())) {
                 commands.add(command.get("flightNumber").asText() + " " + action);
             }
+            String traceparent = message.getMessageProperties().getHeader("traceparent");
+            traces.add(command.get("flightNumber").asText() + " " + traceparent.split("-")[1]);
             String result = switch (action) {
                 case "ReserveSlot" -> "route-mad-opo".equals(command.get("routeId").asText()) ? "REJECTED" : "RESERVED";
                 case "ReserveAircraft" ->
@@ -168,6 +173,8 @@ class SagaIntegrationTest {
 
         awaitState(saga, "CANCELED");
         assertThat(commandsFor(saga)).containsExactly("ReserveSlot", "ReserveAircraft", "ReleaseAircraft", "ReleaseSlot");
+        // one trace for the four commands, the ones sent after the cancellation too
+        assertThat(traces.stream().filter(t -> t.startsWith(saga.flightNumber() + " "))).hasSize(1);
     }
 
     @Test

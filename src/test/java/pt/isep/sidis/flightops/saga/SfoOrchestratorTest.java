@@ -52,7 +52,8 @@ class SfoOrchestratorTest {
 
     /** Another replica of the service: its own orchestrator, the same saga store. */
     private SfoOrchestrator replica() {
-        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, new SagaMetrics(meters), 3_600_000, 30_000, 60_000);
+        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json,
+                new SagaMetrics(meters), SagaTracing.off(), 3_600_000, 30_000, 60_000);
     }
 
     @AfterEach

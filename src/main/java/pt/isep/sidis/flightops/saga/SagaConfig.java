@@ -2,6 +2,8 @@ package pt.isep.sidis.flightops.saga;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
@@ -10,6 +12,7 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -51,8 +54,15 @@ public class SagaConfig {
 
     @Bean
     SagaCommandRelay sagaCommandRelay(SagaStore store, RabbitTemplate rabbit, MessagingConfig.Settings settings,
+                                      SagaTracing tracing,
                                       @Value("${flightops.saga.relay-interval-ms:1000}") long relayIntervalMs) {
-        return new SagaCommandRelay(store, rabbit, settings.exchange(), settings.confirmTimeoutMs(), relayIntervalMs);
+        return new SagaCommandRelay(store, rabbit, settings.exchange(), settings.confirmTimeoutMs(), relayIntervalMs,
+                tracing);
+    }
+
+    @Bean
+    SagaTracing sagaTracing(ObjectProvider<Tracer> tracer, ObjectProvider<Propagator> propagator) {
+        return new SagaTracing(tracer.getIfAvailable(), propagator.getIfAvailable());
     }
 
     @Bean
@@ -64,10 +74,11 @@ public class SagaConfig {
     SfoOrchestrator sfoOrchestrator(SagaStore store, FlightCommandService commands, AircraftDirectory aircraft,
                                     @Qualifier(RouteDirectory.REMOTE) RouteDirectory airportsRoutes,
                                     SagaCommandRelay relay, ObjectMapper json, SagaMetrics metrics,
+                                    SagaTracing tracing,
                                     @Value("${flightops.saga.sweep-interval-ms:5000}") long sweepIntervalMs,
                                     @Value("${flightops.saga.resend-after-ms:30000}") long resendAfterMs,
                                     @Value("${flightops.saga.t1-timeout-ms:60000}") long t1TimeoutMs) {
-        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, metrics, sweepIntervalMs,
+        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, metrics, tracing, sweepIntervalMs,
                 resendAfterMs, t1TimeoutMs);
     }
 

@@ -234,7 +234,7 @@ other. Every package may use `common`.
 | Entry points | `monitoring` | 6 | monitoring API, dashboard | `cluster`, `domain`, `messaging`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
 | Entry points | `security` | 5 | sign-in, users | - |
 | Entry points | `bootstrap` | 1 | sample data | `cluster`, `domain`, `repositories`, `security` |
-| Sagas (orchestration) | `saga` | 11 | SFO saga orchestrator: shared saga store, commands, replies | `clients`, `messaging`, `services` |
+| Sagas (orchestration) | `saga` | 12 | SFO saga orchestrator: shared saga store, commands, replies | `clients`, `messaging`, `services` |
 | Application | `services` | 15 | business logic | `api.dto`, `clients`, `cluster`, `domain`, `events`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
 | Messaging (AMQP) | `messaging` | 8 | AMQP (RabbitMQ): outbox relay, events of every service, consumer | `api.dto`, `clients`, `domain`, `events`, `readmodel`, `repositories` |
 | Read side (CQRS) | `readmodel` | 13 | CQRS read side: read database (MongoDB), projections, sync | `api.dto`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
@@ -248,7 +248,7 @@ other. Every package may use `common`.
 | Data | `events` | 1 | domain events (write side -> read side) | `api.dto` |
 | Data | `api.dto` | 8 | request / response objects | `domain` |
 | Data | `domain` | 9 | entities | - |
-| Shared | `common` | 14 | crypto, exceptions, HTTP client, JWT, metrics, tracing | - |
+| Shared | `common` | 15 | crypto, exceptions, HTTP client, JWT, metrics, tracing | - |
 
 No package cycles: no two packages import each other.
 <!-- development-view:end -->
