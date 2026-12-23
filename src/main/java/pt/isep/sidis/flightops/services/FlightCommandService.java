@@ -129,6 +129,12 @@ public class FlightCommandService {
         return changeFlight(command.flightNumber(), "complete", localBookings::complete);
     }
 
+    /** A new estimated departure (API v3), routed the same way as a cancellation. */
+    public FlightView handle(EstimateDepartureCommand command) {
+        return changeFlight(command.flightNumber(), "estimated-departure?at=" + command.estimatedDeparture(),
+                flightNumber -> localBookings.estimateDeparture(flightNumber, command.estimatedDeparture()));
+    }
+
     /** SFO saga step T4: the pending flight becomes SCHEDULED, on the instance that holds it. */
     public FlightView confirm(String flightNumber) {
         return changeFlight(flightNumber, "confirm", localBookings::confirm);

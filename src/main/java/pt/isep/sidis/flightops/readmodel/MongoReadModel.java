@@ -142,6 +142,7 @@ public class MongoReadModel implements ReadModel {
                 .set("fuelBurnRate", f.fuelBurnRate())
                 .set("departure", f.scheduledDeparture())
                 .set("arrival", f.scheduledArrival())
+                .set("estimatedDeparture", f.estimatedDeparture())
                 .set("status", f.status())
                 .set("statusRank", rank)
                 .set("revision", f.revision())
@@ -308,7 +309,7 @@ public class MongoReadModel implements ReadModel {
     private FlightView view(FlightDocument d) {
         return new FlightView(d.flightNumber(), crypto.decrypt(d.routeId()), crypto.decrypt(d.registration()),
                 crypto.decrypt(d.model()), crypto.decrypt(d.origin()), crypto.decrypt(d.destination()), d.distanceKm(),
-                d.fuelBurnRate(), d.departure(), d.arrival(), d.status(), d.revision());
+                d.fuelBurnRate(), d.departure(), d.arrival(), d.status(), d.revision(), d.estimatedDeparture());
     }
 
     private AircraftUtilizationDTO utilizationOf(AircraftStatsDocument d) {

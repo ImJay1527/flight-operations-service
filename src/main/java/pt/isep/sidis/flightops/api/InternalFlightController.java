@@ -3,6 +3,7 @@ package pt.isep.sidis.flightops.api;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -79,6 +80,15 @@ public class InternalFlightController {
     @PatchMapping("/{flightNumber}/complete")
     public ResponseEntity<FlightView> complete(@PathVariable String flightNumber) {
         FlightView flight = localBookings.complete(flightNumber);
+        return flight == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(flight);
+    }
+
+    @Operation(summary = "New estimated departure on this instance's copy of a flight (404 if not here)")
+    @PatchMapping("/{flightNumber}/estimated-departure")
+    public ResponseEntity<FlightView> estimateDeparture(
+            @PathVariable String flightNumber,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime at) {
+        FlightView flight = localBookings.estimateDeparture(flightNumber, at);
         return flight == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(flight);
     }
 

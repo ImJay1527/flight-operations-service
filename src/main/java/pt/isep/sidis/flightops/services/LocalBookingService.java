@@ -132,6 +132,15 @@ public class LocalBookingService {
                 .orElse(null);
     }
 
+    /** A new estimated departure on this instance's copy of a flight; null if it is not here. Idempotent. */
+    @Transactional
+    public FlightView estimateDeparture(String flightNumber, LocalDateTime estimate) {
+        return scheduledFlightRepository.findById(flightNumber)
+                .map(flight -> flight.estimateDeparture(estimate)
+                        ? changed(scheduledFlightRepository.save(flight)) : FlightView.of(flight))
+                .orElse(null);
+    }
+
     /** SFO step T4 on this instance's copy of a flight; null if it is not here. Repeating it changes nothing. */
     @Transactional
     public FlightView confirm(String flightNumber) {

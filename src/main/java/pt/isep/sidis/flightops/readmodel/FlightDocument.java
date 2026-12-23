@@ -26,6 +26,7 @@ public record FlightDocument(
         double fuelBurnRate,
         LocalDateTime departure,
         LocalDateTime arrival,
+        LocalDateTime estimatedDeparture,
         String status,
         int statusRank,
         long revision,
