@@ -40,6 +40,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
+                        // scraped by Prometheus inside the cluster, without a user; numbers only, no flight data
+                        .requestMatchers("/actuator/prometheus").permitAll()
                         // only exposed in the "stub" (test) profile; even then only for ADMIN
                         .requestMatchers("/actuator/shutdown").hasRole("ADMIN")
                         .requestMatchers("/actuator/metrics/**").hasRole("ADMIN")

@@ -1,6 +1,7 @@
 package pt.isep.sidis.flightops.saga;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
@@ -48,13 +49,18 @@ public class SagaConfig {
     }
 
     @Bean
+    SagaMetrics sagaMetrics(MeterRegistry registry) {
+        return new SagaMetrics(registry);
+    }
+
+    @Bean
     SfoOrchestrator sfoOrchestrator(SagaStore store, FlightCommandService commands, AircraftDirectory aircraft,
                                     @Qualifier(RouteDirectory.REMOTE) RouteDirectory airportsRoutes,
-                                    SagaCommandRelay relay, ObjectMapper json,
+                                    SagaCommandRelay relay, ObjectMapper json, SagaMetrics metrics,
                                     @Value("${flightops.saga.sweep-interval-ms:5000}") long sweepIntervalMs,
                                     @Value("${flightops.saga.resend-after-ms:30000}") long resendAfterMs,
                                     @Value("${flightops.saga.t1-timeout-ms:60000}") long t1TimeoutMs) {
-        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, sweepIntervalMs,
+        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, metrics, sweepIntervalMs,
                 resendAfterMs, t1TimeoutMs);
     }
 

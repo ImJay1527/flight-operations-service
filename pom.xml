@@ -61,6 +61,12 @@
             <artifactId>httpclient5</artifactId>
         </dependency>
 
+        <!-- metrics for Prometheus: /actuator/prometheus (Assignment 3, WP2) -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+
         <!-- retry, circuit breaker and bulkhead of the calls to Airports & Routes (Assignment 3, WP3) -->
         <dependency>
             <groupId>io.github.resilience4j</groupId>

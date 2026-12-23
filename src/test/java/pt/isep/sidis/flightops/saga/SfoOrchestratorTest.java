@@ -3,6 +3,7 @@ package pt.isep.sidis.flightops.saga;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class SfoOrchestratorTest {
     private final AircraftDirectory aircraft = mock(AircraftDirectory.class);
     private final RouteDirectory airportsRoutes = mock(RouteDirectory.class);
     private final SagaCommandRelay relay = mock(SagaCommandRelay.class);
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final LocalDateTime departure = LocalDateTime.of(2027, 1, 15, 10, 0);
     private final LocalDateTime arrival = departure.plusHours(1);
 
@@ -50,7 +52,7 @@ class SfoOrchestratorTest {
 
     /** Another replica of the service: its own orchestrator, the same saga store. */
     private SfoOrchestrator replica() {
-        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, 3_600_000, 30_000, 60_000);
+        return new SfoOrchestrator(store, commands, aircraft, airportsRoutes, relay, json, new SagaMetrics(meters), 3_600_000, 30_000, 60_000);
     }
 
     @AfterEach
@@ -91,6 +93,24 @@ class SfoOrchestratorTest {
         assertThat(t2.get("minRunwayLengthMeters").asInt()).isEqualTo(2100);
         assertThat(t2.get("departure").asText()).isEqualTo("2027-01-15T10:00:00Z");
         verify(relay, atLeastOnce()).wakeUp();
+    }
+
+    private double count(String metric) {
+        return meters.get(metric).counter().count();
+    }
+
+    @Test
+    void theMetricsCountStartedCompletedAndCompensatedSagas() {
+        SfoSaga scheduled = started();
+        reply(scheduled, "T2", SagaReply.RESERVED);
+        reply(scheduled, "T3", SagaReply.RESERVED);
+        SfoSaga rejected = started();
+        reply(rejected, "T2", SagaReply.REJECTED);
+
+        assertThat(count("sfo.saga.started")).isEqualTo(2);
+        assertThat(count("sfo.saga.completed")).isEqualTo(1);
+        assertThat(count("sfo.saga.compensated")).isEqualTo(1);
+        assertThat(meters.get("sfo.saga.duration").tag("outcome", "completed").timer().count()).isEqualTo(1);
     }
 
     @Test

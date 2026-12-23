@@ -49,20 +49,22 @@ public class SfoOrchestrator {
     private final RouteDirectory airportsRoutes;
     private final SagaCommandRelay relay;
     private final ObjectMapper json;
+    private final SagaMetrics metrics;
     private final Duration resendAfter;
     private final Duration t1Timeout;
     private final ScheduledExecutorService sweeper = Executors.newSingleThreadScheduledExecutor(
             r -> new Thread(r, "saga-sweeper"));
 
     public SfoOrchestrator(SagaStore store, FlightCommandService commands, AircraftDirectory aircraft,
-                           RouteDirectory airportsRoutes, SagaCommandRelay relay, ObjectMapper json, long sweepIntervalMs, long resendAfterMs,
-                           long t1TimeoutMs) {
+                           RouteDirectory airportsRoutes, SagaCommandRelay relay, ObjectMapper json,
+                           SagaMetrics metrics, long sweepIntervalMs, long resendAfterMs, long t1TimeoutMs) {
         this.store = store;
         this.commands = commands;
         this.aircraft = aircraft;
         this.airportsRoutes = airportsRoutes;
         this.relay = relay;
         this.json = json;
+        this.metrics = metrics;
         this.resendAfter = Duration.ofMillis(resendAfterMs);
         this.t1Timeout = Duration.ofMillis(t1TimeoutMs);
         sweeper.scheduleWithFixedDelay(this::sweepSafely, sweepIntervalMs, sweepIntervalMs, TimeUnit.MILLISECONDS);
@@ -83,6 +85,7 @@ public class SfoOrchestrator {
                 info.minRunwayLengthMeters(), startedBy);
         store.insert(saga, "Started by " + startedBy + ": flight " + saga.flightNumber() + ", aircraft "
                 + saga.aircraftRegistration() + ", route " + routeId);
+        metrics.started();
         try {
             commands.handle(new ScheduleFlightCommand(routeId, saga.aircraftRegistration(), departure, arrival,
                     saga.flightNumber(), true));
@@ -90,6 +93,7 @@ public class SfoOrchestrator {
             saga.failBecause("T1 refused: " + refused.getMessage());
             saga.moveTo(SagaState.REJECTED);
             store.update(saga, saga.reason());
+            metrics.refused();
             throw refused;
         } catch (RuntimeException unknown) {
             saga.failBecause("T1 outcome unknown: " + unknown.getMessage());
@@ -171,6 +175,7 @@ public class SfoOrchestrator {
                 commands.confirm(saga.flightNumber());
                 saga.moveTo(SagaState.SCHEDULED);
                 store.update(saga, "T4 done: flight " + saga.flightNumber() + " SCHEDULED");
+                metrics.completed(saga);
             } else if (saga.state() == SagaState.REJECTING) {
                 try {
                     commands.reject(saga.flightNumber());
@@ -179,6 +184,7 @@ public class SfoOrchestrator {
                 }
                 saga.moveTo(SagaState.REJECTED);
                 store.update(saga, "T1 compensated: flight " + saga.flightNumber() + " REJECTED");
+                metrics.compensated(saga);
             }
             log.info("Saga {}: {}", saga.sagaId(), saga.state());
         } catch (OptimisticLockingFailureException doneElsewhere) {
