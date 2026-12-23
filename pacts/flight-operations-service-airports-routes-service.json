@@ -1,0 +1,255 @@
+{
+  "consumer": {
+    "name": "flight-operations-service"
+  },
+  "interactions": [
+    {
+      "description": "a request for an airport",
+      "providerStates": [
+        {
+          "name": "airport LIS exists"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": "Bearer service-token"
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/internal/airports/LIS"
+      },
+      "response": {
+        "body": {
+          "certifiedModels": [
+            "A320neo"
+          ],
+          "iataCode": "LIS",
+          "status": "OPERATIONAL"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.certifiedModels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.certifiedModels[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "OPERATIONAL|CLOSED|UNDER_MAINTENANCE"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a request for an active route",
+      "providerStates": [
+        {
+          "name": "route route-opo-lis exists and is active"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": "Bearer service-token"
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/internal/routes/route-opo-lis"
+      },
+      "response": {
+        "body": {
+          "destination": {
+            "certifiedModels": [
+              "A320neo"
+            ],
+            "iataCode": "LIS",
+            "status": "OPERATIONAL"
+          },
+          "distanceKm": 277.0,
+          "minCapacityRequired": 100,
+          "minRangeRequired": 350.0,
+          "origin": {
+            "certifiedModels": [
+              "A320neo"
+            ],
+            "iataCode": "OPO",
+            "status": "OPERATIONAL"
+          },
+          "routeId": "route-opo-lis",
+          "status": "ACTIVE"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "matchingRules": {
+          "body": {
+            "$.destination.certifiedModels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.destination.certifiedModels[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.destination.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "OPERATIONAL|CLOSED|UNDER_MAINTENANCE"
+                }
+              ]
+            },
+            "$.distanceKm": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.minCapacityRequired": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "integer"
+                }
+              ]
+            },
+            "$.minRangeRequired": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.origin.certifiedModels": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 1
+                }
+              ]
+            },
+            "$.origin.certifiedModels[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.origin.status": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "OPERATIONAL|CLOSED|UNDER_MAINTENANCE"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "a request for a route that does not exist",
+      "providerStates": [
+        {
+          "name": "route route-unknown does not exist"
+        }
+      ],
+      "request": {
+        "headers": {
+          "Authorization": "Bearer service-token"
+        },
+        "matchingRules": {
+          "header": {
+            "Authorization": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "Bearer .+"
+                }
+              ]
+            }
+          }
+        },
+        "method": "GET",
+        "path": "/internal/routes/route-unknown"
+      },
+      "response": {
+        "status": 404
+      }
+    }
+  ],
+  "metadata": {
+    "pact-jvm": {
+      "version": "4.6.14"
+    },
+    "pactSpecification": {
+      "version": "3.0.0"
+    }
+  },
+  "provider": {
+    "name": "airports-routes-service"
+  }
+}
