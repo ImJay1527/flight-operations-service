@@ -1,8 +1,8 @@
 # flight-operations-service
 
-**Flight Operations** service of the AISafe Flight Management System (SIDIS 2026/27, Assignments 1 and 2): scheduled
+**Flight Operations** service of the AISafe Flight Management System (SIDIS 2026/27, Assignments 1 to 3): scheduled
 flights and assignment of aircraft to routes (US212, US213), availability checks, aircraft utilization (US223),
-fuel efficiency (US227), the departures board, and user sign-in for the whole system.
+fuel efficiency (US227), the departures board, and the orchestration of the SFO saga ("Schedule Flight Operation").
 
 It is one of three services, each developed by a different team member and run as several instances:
 [`aircraft-maintenance-service`](../aircraft-maintenance-service), [`airports-routes-service`](../airports-routes-service)
@@ -16,9 +16,10 @@ and this one. They interact through the REST and AMQP contract in [docs/service-
 |---|---|
 | **[Documentation guide](docs/README.md)** | Start here: document map, reading paths, and where each design question is answered |
 | [Architecture](docs/architecture.md) | Distribution, consistency, CQRS, messaging, performance, scaling: mechanisms, guarantees and failures |
-| [Decision records](docs/decisions/README.md) | 15 ADRs: context, decision, alternatives considered, consequences |
+| [Decision records](docs/decisions/README.md) | ADRs: context, decision, alternatives considered, consequences |
 | [C4+1 model](docs/c4-model.md) | Context, containers, components, code, logical and development views, scenarios, deployment |
 | [Running](docs/running.md) · [Testing](docs/testing.md) · [Operations](docs/operations.md) | How to start it, how it is tested, how to observe it |
+| [Resilience](docs/resilience.md) · [Service levels](docs/slo.md) · [OpenAPI](docs/openapi.json) · [catalog-info.yaml](catalog-info.yaml) | Patterns of every interaction, SLOs and how they are checked, API specification, catalogue descriptor |
 | [Security](docs/security.md) · [Limitations](docs/limitations.md) · [Glossary](docs/glossary.md) | Protections, accepted trade-offs, terminology |
 
 ## Architecture at a glance
@@ -28,12 +29,33 @@ and this one. They interact through the REST and AMQP contract in [docs/service-
 | Data placement | Flights sharded by aircraft registration (rendezvous hashing); each flight on its owner and a backup instance | [0001](docs/decisions/0001-shard-flights-by-aircraft.md), [0002](docs/decisions/0002-two-copies-of-every-flight.md) |
 | Consistency | Eventual between instances, read-your-writes locally; AP during partitions, double-bookings detected and reported | [0003](docs/decisions/0003-availability-over-consistency.md) |
 | Failures | Timeouts, retries for reads, circuit breaker per instance, health checks; `503` (not `404`) for unreachable data | [0004](docs/decisions/0004-503-for-unreachable-data.md), [0006](docs/decisions/0006-resilience-on-remote-calls.md) |
-| Storage | PostgreSQL (write side) and MongoDB (read side) per instance; no shared database | [0005](docs/decisions/0005-database-per-instance.md) |
+| Distributed transactions | Orchestrated saga over RabbitMQ; its state in a database shared by the instances, so any of them resumes it | [0018](docs/decisions/0018-cancelling-releases-the-reservations.md), [0020](docs/decisions/0020-one-saga-database-and-readiness.md) |
+| Storage | PostgreSQL (write side) and MongoDB (read side) per instance; only the state of the sagas is shared | [0005](docs/decisions/0005-database-per-instance.md) |
 | CQRS | Commands on the sharded write model; queries on a read model holding the whole cluster, with a fallback to the write side | [0009](docs/decisions/0009-cqrs-separate-read-database.md), [0010](docs/decisions/0010-read-model-fallback.md) |
 | Messaging | RabbitMQ topic exchange `aisafe.events`, one queue per instance; transactional outbox, publisher confirms, idempotent consumers, dead letters | [0011](docs/decisions/0011-publish-subscribe-one-queue-per-instance.md) - [0013](docs/decisions/0013-at-least-once-idempotent-consumers.md) |
 | Service independence | Local copies of aircraft, routes and airports fed by the other services' events; REST as the fallback | [0014](docs/decisions/0014-local-copies-of-other-services-data.md) |
 | Scaling | Kubernetes StatefulSet, DNS discovery, auto-scaling 2-4 instances; optional query instances scale reads alone | [0008](docs/decisions/0008-kubernetes-statefulset-and-discovery.md), [0015](docs/decisions/0015-query-instances.md) |
-| Security | TLS 1.3 only (HTTPS and AMQPS), AES-256-SIV at rest, user and short-lived service JWTs, audit log | [0007](docs/decisions/0007-encryption-in-transit-and-at-rest.md) |
+| Security | Keycloak tokens for users and services, mutual TLS between services, TLS 1.3 only (HTTPS and AMQPS), AES-256-SIV at rest, audit log | [0007](docs/decisions/0007-encryption-in-transit-and-at-rest.md), [0019](docs/decisions/0019-keycloak-and-mutual-tls.md) |
+| Deployment | k3s with one command; canary by Traefik weights with automatic rollback | [0021](docs/decisions/0021-canary-with-the-statefulset-and-traefik.md) |
+
+## Assignment 3: requirements and evidence
+
+Group 8. What this service does; Event Sourcing and T3 are in `aircraft-maintenance-service`, the observability stack and
+T2 in `airports-routes-service`.
+
+| Requirement | What was done | Evidence |
+|---|---|---|
+| **SFO saga** (WP1 a) | Orchestrator with persistent state. T1 and T2 compensable, T3 pivot, T4 retriable; compensations in reverse order; a cancelled flight releases its slot and aircraft | Postman A3 **02** to **04**; `SagaIntegrationTest`, `SfoOrchestratorTest`; [sequences and states](docs/c4-model.md#the-sfo-saga-succeeds) |
+| **Countermeasures** for the lack of isolation | Semantic lock (`PENDING` already holds the aircraft), version of the saga (optimistic locking), re-reading in T3 | `ConcurrentBookingTest`, `SfoOrchestratorTest` |
+| **Idempotency** (WP1 d) | A reply counts only if its `eventId` is the one waited for; commands are repeated with the same `eventId` | `SagaIntegrationTest` (every reply is sent twice) |
+| **Observability** (WP2) | JSON logs with trace and saga id, saga metrics, one trace per saga over HTTP and AMQP, readiness with database and broker | Profile `json-logs`; `SagaTracingTest`, `KubernetesProbesTest` |
+| **Resilience** (WP3) | Resilience4j with the group's values: 4 attempts, 55% over 18 calls, 800 ms; stale data marked on queries, new sagas refused with `503`; dead letters inspected and reprocessed | [Resilience table](docs/resilience.md); `AirportsRoutesGuardTest`, `DeadLettersTest`; `k8s/experiments.py` |
+| **Security** (WP4) | Keycloak tokens validated locally, Client Credentials between services, mutual TLS on `/internal`, no secret in the repository | [Access matrix](docs/security.md); `KeycloakSecurityTest`, `MutualTlsTest`; Postman A3 **01** |
+| **Deployment** (WP5) | k3s from nothing with one command; pipeline with tests, contracts, deployment, Newman and image publication | `k8s/`, `.github/workflows/ci.yml` |
+| **Canary with rollback** (D0) | 10%, 50%, 100% of the requests, decided by the error rate and p95 of the new version | `k8s/canary-demo.sh`; [ADR 0021](docs/decisions/0021-canary-with-the-statefulset-and-traefik.md) |
+| **API v3** (A0), deprecation of v2 | `scheduledDeparture` and `estimatedDeparture` with UTC offset; `Deprecation` and `Sunset` headers on v2 | Postman A3 **05**; [ADR 0017](docs/decisions/0017-api-v3-and-deprecation-of-v2.md) |
+| **Contracts** (Pact) | HTTP to Airports & Routes, and the T3 replies of Aircraft & Maintenance | `pacts/`, `src/test/.../contracts` |
+| **SLIs and SLOs** | Measured with Prometheus and checked under load | [slo.md](docs/slo.md), `k8s/slo.py` |
 
 ## Assignment 2: requirements and evidence
 
@@ -59,7 +81,14 @@ built and how it can be verified. Postman folders: [testing.md](docs/testing.md#
 
 ## Quick start
 
-Requirements: Java 21, Docker Desktop, Git Bash on Windows. Without typing commands: double-click `Launcher.cmd`
+**The whole system on Kubernetes** (k3s, with the three repositories side by side), from nothing:
+
+```bash
+curl -sfL https://get.k3s.io | sh -      # once, on Linux or WSL; on Docker Desktop: k3d (docs/running.md)
+./k8s/deploy.sh                          # secrets, certificates, images and the 3 services; ends with READY
+```
+
+**This service alone, for development.** Requirements: Java 21, Docker Desktop, Git Bash on Windows. Without typing commands: double-click `Launcher.cmd`
 (Windows) or run `python3 launcher.py` ([control panel](docs/running.md#control-panel-no-commands-needed)).
 
 ```bash

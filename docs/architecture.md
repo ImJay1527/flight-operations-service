@@ -69,7 +69,7 @@ and [Messaging](#messaging-assignment-2) (diagrams 9 to 11).
 | Benefit | How this system provides it | Limit |
 |---|---|---|
 | **High availability**: the service continues if instances fail | 3 instances per component behind a load balancer (nginx, or the Kubernetes Service: health-aware, fails over to another instance); any instance answers any request (stateless JWT); every flight kept on 2 instances, so a failed instance's data is still served from its copies; retries, circuit breaker; Docker / Kubernetes restart an instance whose process stops; a restarted instance catches up before taking traffic | With 2 copies, losing **both** holders of an aircraft at once makes its flights unavailable until one is back |
-| **Horizontal scalability**: add instances as load grows | Kubernetes auto-scaler (3 to 5 instances, by CPU) with DNS service discovery; aircraft sharded over the instances by rendezvous hashing (adding one only moves the aircraft it wins, and their flights are copied to it automatically); requests spread by the load balancer | Bookings of one aircraft are serialised on its owner. Reports answered on the fallback path ask every instance and do not get faster with more instances; with the read model (Assignment 2) they are local, and the load test went from 163 to 261 req/s between 2 and 3 instances ("What the results mean" below) |
+| **Horizontal scalability**: add instances as load grows | Kubernetes auto-scaler (2 to 4 instances, by CPU) with DNS service discovery; aircraft sharded over the instances by rendezvous hashing (adding one only moves the aircraft it wins, and their flights are copied to it automatically); requests spread by the load balancer | Bookings of one aircraft are serialised on its owner. Reports answered on the fallback path ask every instance and do not get faster with more instances; with the read model (Assignment 2) they are local, and the load test went from 163 to 261 req/s between 2 and 3 instances ("What the results mean" below) |
 | **Fault isolation**: a problem in one instance doesn't cascade | Separate process + separate databases per instance; a broker or read database that fails stops neither commands nor queries; timeouts on every remote call; circuit breaker stops calling a failing instance (no waiting on it, no flooding it); replication runs on its own thread, so a dead peer never slows down requests | Instances of one component share the same code, so a bug can affect all of them |
 | **Geographic distribution**: instances in different regions | Instances only need each other's URL (peer lists, service URLs) and talk over HTTPS, so they could run anywhere | Not deployed that way; forwarding across regions would add real network latency to every forwarded request (see Performance) |
 
@@ -513,13 +513,13 @@ own. That is optional here (`query` profile); without it nothing changes.
 | How its read model learns a change | its own changes at once; the others through the broker | everything through the broker (`flight.*`, its own queue) |
 | At startup | catch-up of its copies, then the read model sync | only the read model sync, from every command instance, before it reports ready |
 | Docker Compose | `flightops-1..3` | `flightops-query-1..2` (`--profile queries`), read database in memory (`tmpfs`) |
-| Kubernetes | StatefulSet (stable names, disks) | Deployment (any name, `emptyDir`), own auto-scaler 2 to 4, own address :9444 |
+| Kubernetes | StatefulSet (stable names, disks) | Deployment (any name, `emptyDir`), own auto-scaler 2 to 4 |
 
 **Routing.** In Docker Compose the load balancer splits by HTTP method (`lb/nginx.conf`): `GET` / `HEAD` of `/api/**`
 go to the query instances, everything else (commands, login, `/api/cluster/**`, the dashboard) to the command
 instances. The command instances are also the query side's `backup` servers, so the queries still work with no query
 instance running (or without the profile: nginx looks the query names up while running, `resolve`, and skips them
-when they don't exist). A Kubernetes `Service` can't route by method, so there the queries have their own address.
+when they don't exist). On Kubernetes, Traefik does the same (route `flightops-query`).
 
 **Consistency.** A query instance never holds the change it just made (it makes none), so "read your own write" is
 not immediate there: a client that books through the load balancer and reads right away may get its answer from a
@@ -839,12 +839,12 @@ peer lists. Both are in `k8s/` (run: `./k8s/deploy.sh`, see [running.md](running
 
 | Concern | docker-compose | Kubernetes (`k8s/`) |
 |---|---|---|
-| Instances | 3 fixed containers | StatefulSet `flightops`: pods `flightops-0..N-1`, N set by the auto-scaler (3 to 5) |
+| Instances | 3 fixed containers | StatefulSet `flightops`: pods `flightops-0..N-1`, N set by the auto-scaler (2 to 4) |
 | Finding the peers | fixed list `CLUSTER` | DNS: every 5 s each instance looks up `flightops-{i}.flightops-peers` for i = 0..9 (`DnsDiscovery`); the headless Service publishes one name per pod |
 | Database per instance | separate container `flightops-db-i` | second container in the same pod, with the pod's own disk (a new pod brings its database) |
-| Load balancer | nginx, fixed upstream list | Service of type LoadBalancer (https://localhost:9443), follows the pods; only ready pods get traffic |
+| Load balancer | nginx, fixed upstream list | Traefik, the ingress controller of k3s (https://localhost), follows the pods; only ready pods get traffic; weights for the canary |
 | Health and restarts | Docker health check, `restart: unless-stopped` | startup / readiness / liveness probes (Spring Boot); Kubernetes restarts or recreates pods |
-| Secrets | environment variables with dev defaults | Kubernetes Secrets created by `deploy.sh` |
+| Secrets | environment variables from `.env` | Kubernetes Secrets created by `deploy.sh` from `.env` |
 
 **Why a StatefulSet and not a Deployment.** Rendezvous hashing ranks instances by name, so a name must stay the same
 when its pod restarts (otherwise every restart would move aircraft). A StatefulSet gives each pod a stable name, a
@@ -852,7 +852,7 @@ stable DNS entry and its own disk. The names are predictable (`flightops-0`, `-1
 discovery simple.
 
 **Auto-scaling** (`k8s/hpa.yaml`): a HorizontalPodAutoscaler measures the CPU of the application containers
-(metrics-server) and keeps 3 to 5 pods, adding one when the average passes 70 % of the requested CPU and removing
+(metrics-server) and keeps 2 to 4 pods, adding one when the average passes 70 % of the requested CPU and removing
 one after 2 minutes of low load. It changes one pod per minute, so each change is rebalanced before the next one.
 
 **When a pod joins** (e.g. `flightops-3`):
@@ -879,7 +879,8 @@ one after 2 minutes of low load. It changes one pod per minute, so each change i
 others notice within 5 s, and 10 s later the new holders fetch those flights from the instance that still has them.
 Its disk is deleted (`whenScaled: Delete`): everything on it exists elsewhere.
 
-**Tested on Docker Desktop (Kubernetes v1.36.1, kubeadm, 2026-10-16)** with `./k8s/deploy.sh --stub`:
+**Tested in Assignment 1 on Docker Desktop (Kubernetes v1.36.1, kubeadm, 2026-10-16)** with `./k8s/deploy.sh --stub`,
+then with 3 to 5 pods and the entry on port 9443 (since Assignment 3: k3s, 2 to 4 pods, port 443):
 
 * The 3 pods were ready 46 s after the deploy; each found the other two through DNS and called them over HTTPS.
 * Load: k6 with 30 virtual users through https://localhost:9443. CPU went to 400 % of the request; the auto-scaler
@@ -897,7 +898,7 @@ Its disk is deleted (`whenScaled: Delete`): everything on it exists elsewhere.
   11:11:29, the others saw it answer at 11:11:32-34 and `flightops-2` handed it 4 flights at **11:11:35**, ~6 s after
   it started (before: up to 60 s, the next periodic catch-up). 8 s later nothing was waiting anywhere; back at 3 pods
   the 12 flights were again each on their owner and one backup.
-* 5 pods used most of the laptop's 16 GB: `maxReplicas` stays at 5 here only because the test machine allows it.
+* 5 pods used most of the laptop's 16 GB.
 
 **Limits:**
 
@@ -908,4 +909,4 @@ Its disk is deleted (`whenScaled: Delete`): everything on it exists elsewhere.
   one pod per minute, but `kubectl scale` by hand could do it.
 * For ~15 s after a change instances may disagree on an aircraft's owner, so two of them could accept overlapping
   bookings; that overlap is reported as a replication conflict, as in a network partition ("Consistency model").
-* The other two services run on Kubernetes with fixed peer lists (3 pods each, no auto-scaling).
+* The other two services run with 2 pods each and no auto-scaling.
