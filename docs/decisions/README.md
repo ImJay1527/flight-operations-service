@@ -29,6 +29,7 @@ extended to the message broker in Assignment 2).
 | [0018](0018-cancelling-releases-the-reservations.md) | Cancelling a flight releases its slot and its aircraft | A3 | Accepted |
 | [0019](0019-keycloak-and-mutual-tls.md) | Keycloak tokens for users and services, and mutual TLS between instances | A3 | Accepted |
 | [0020](0020-one-saga-database-and-readiness.md) | One saga database for all instances, and a readiness that includes the broker | A3 | Accepted |
+| [0021](0021-canary-with-the-statefulset-and-traefik.md) | Canary deployment with the StatefulSet partition and Traefik weights | A3 | Accepted |
 
 ## Template
 

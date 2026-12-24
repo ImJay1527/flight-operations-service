@@ -1,11 +1,16 @@
-# Builds the service and runs all tests on every push to main and on every pull request.
-# Tests use in-memory H2 and stub data, so no database or other service is needed here.
+# The pipeline (Assignment 3, WP5), on every push to main and on every pull request:
+#   test      unit, integration and contract tests of this service (H2 and stub data: nothing else is needed)
+#   system    the 3 services deployed from nothing on k3s, the sagas tested with Newman, and a canary with rollback
+#   publish   main only, after the other two: the image goes to GitHub's container registry
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -41,3 +46,84 @@ jobs:
           name: test-reports
           path: target/surefire-reports/
           retention-days: 14
+
+  system:
+    name: Whole system on k3s
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: flight-operations-service
+    env:
+      # what is tested of the other two repositories
+      AIRCRAFT_REF: main
+      AIRPORTS_REF: assignment3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: flight-operations-service
+      # TEAM_REPOS_TOKEN (a token that can read them) is needed only if the repositories are private
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/aircraft-maintenance-service
+          ref: ${{ env.AIRCRAFT_REF }}
+          token: ${{ secrets.TEAM_REPOS_TOKEN || github.token }}
+          path: aircraft-maintenance-service
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/airports-routes-service
+          ref: ${{ env.AIRPORTS_REF }}
+          token: ${{ secrets.TEAM_REPOS_TOKEN || github.token }}
+          path: airports-routes-service
+
+      # side by side, to take less time; k8s/deploy.sh then finds them in Docker's cache
+      - name: Build the images and install k3s
+        run: |
+          pids=()
+          docker build -q --build-arg VERSION=dev -t flightops:dev . & pids+=($!)
+          docker build -q -t aircraft-maintenance-service:latest ../aircraft-maintenance-service & pids+=($!)
+          docker build -q -t airports-routes-service:latest ../airports-routes-service & pids+=($!)
+          (curl -sfL https://get.k3s.io | sh -s -) & pids+=($!)
+          for pid in "${pids[@]}"; do wait "$pid"; done
+
+      - name: Deploy from nothing
+        run: ./k8s/deploy.sh
+
+      - name: Sagas, compensations and security (Newman)
+        run: |
+          set -a; . ./.env; set +a
+          npx --yes newman@6 run postman/assignment3.postman_collection.json --ssl-extra-ca-certs certs/ca.crt \
+            --env-var "demoPassword=$DEMO_USER_PASSWORD"
+
+      - name: Canary - a good version is promoted, a faulty one is rolled back
+        run: ./k8s/canary-demo.sh
+
+      - name: What happened, if something failed
+        if: failure()
+        run: |
+          k() { sudo k3s kubectl -n aisafe "$@"; }
+          k get pods,svc,hpa -o wide || true
+          k get events --sort-by=.lastTimestamp | tail -60 || true
+          for app in flightops aircraft-maintenance-service airports-routes-service keycloak rabbitmq; do
+            echo "::group::$app"
+            k logs -l "app=$app" --all-containers --prefix --tail=150 || true
+            echo "::endgroup::"
+          done
+
+  publish:
+    name: Publish the image
+    needs: [test, system]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and push
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build --build-arg VERSION="${GITHUB_SHA::7}" -t "$image:${GITHUB_SHA::7}" -t "$image:latest" .
+          docker push --all-tags "$image"

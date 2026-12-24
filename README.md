@@ -32,7 +32,7 @@ and this one. They interact through the REST and AMQP contract in [docs/service-
 | CQRS | Commands on the sharded write model; queries on a read model holding the whole cluster, with a fallback to the write side | [0009](docs/decisions/0009-cqrs-separate-read-database.md), [0010](docs/decisions/0010-read-model-fallback.md) |
 | Messaging | RabbitMQ topic exchange `aisafe.events`, one queue per instance; transactional outbox, publisher confirms, idempotent consumers, dead letters | [0011](docs/decisions/0011-publish-subscribe-one-queue-per-instance.md) - [0013](docs/decisions/0013-at-least-once-idempotent-consumers.md) |
 | Service independence | Local copies of aircraft, routes and airports fed by the other services' events; REST as the fallback | [0014](docs/decisions/0014-local-copies-of-other-services-data.md) |
-| Scaling | Kubernetes StatefulSet, DNS discovery, auto-scaling 3-5 instances; optional query instances scale reads alone | [0008](docs/decisions/0008-kubernetes-statefulset-and-discovery.md), [0015](docs/decisions/0015-query-instances.md) |
+| Scaling | Kubernetes StatefulSet, DNS discovery, auto-scaling 2-4 instances; optional query instances scale reads alone | [0008](docs/decisions/0008-kubernetes-statefulset-and-discovery.md), [0015](docs/decisions/0015-query-instances.md) |
 | Security | TLS 1.3 only (HTTPS and AMQPS), AES-256-SIV at rest, user and short-lived service JWTs, audit log | [0007](docs/decisions/0007-encryption-in-transit-and-at-rest.md) |
 
 ## Assignment 2: requirements and evidence
@@ -49,7 +49,7 @@ built and how it can be verified. Postman folders: [testing.md](docs/testing.md#
 | External endpoints stay **HTTP REST** | Every client endpoint is REST (`/api/**`); AMQP only between services and instances | Swagger UI `/swagger-ui.html`; every Postman folder |
 | **Database per service instance** | Each instance has its own PostgreSQL (write) and its own MongoDB (read), not shared with anyone. The other services' data is reached by REST or by their events, never by their databases | `docker-compose.yml` (`flightops-db-<i>`, `flightops-read-db-<i>`), `k8s/flightops.yaml` (both databases in each pod); [Database](docs/operations.md#data-stores) |
 | **Data isolation across instances** | Flights sharded by aircraft (each on its owner plus one backup); every other instance asks the holders | Postman **09** (sharding), **07** (three instances); `TwoInstancesIntegrationTest`, `ReplicationIntegrationTest` |
-| **At least two instances** of each service | 3 instances (Docker Compose and `run-local.sh`); Kubernetes: 3 to 5 with auto-scaling | Postman **07**; dashboard; [Kubernetes](docs/running.md#kubernetes-auto-scaling) |
+| **At least two instances** of each service | 3 instances (Docker Compose and `run-local.sh`); Kubernetes (k3s): 2 to 4 with auto-scaling | Postman **07**; dashboard; [Kubernetes](docs/running.md#kubernetes-auto-scaling) |
 | **Integration tests** in Postman | 143 requests with test scripts, including the failure phases run by `scripts/test-failures.sh` | `postman/`; [Postman](docs/testing.md#postman-pl3-p17) |
 | Documentation: **design decisions, consistency model, communication patterns, fault tolerance** | 15 architecture decision records; each part of the architecture has its decisions and alternatives, failure table and consistency section | [Decision records](docs/decisions/README.md), [Consistency model](docs/architecture.md#consistency-model), [Topology](docs/architecture.md#topology), CQRS and Messaging "Decisions and alternatives" and "Failures", [C4 model](docs/c4-model.md), [contract](docs/service-contracts.md) |
 | RabbitMQ: **ack after processing, dead letters, TTL and queue limits, monitor queue depth** (RMQ p.15) | AUTO ack when the listener returns; 3 attempts, then `flight.events.dlq`; `x-max-length` 100 000, `x-message-ttl` 1 day, `x-expires` 7 days; queue depth, consumers, dead letters and outbox shown per instance | `/api/cluster/health` → `messaging`; dashboard "Broker (AMQP)" chip; `MessagingIntegrationTest` (dead letter) |
@@ -67,7 +67,7 @@ Requirements: Java 21, Docker Desktop, Git Bash on Windows. Without typing comma
 ./scripts/generate-dev-certs.sh          # once: development CA and certificates (certs/, git-ignored)
 ./scripts/run-local.sh --tls --stub      # 3 instances with their databases and the broker; prints READY FOR TESTS
 docker compose up --build                # or: the whole system, 3 instances per service (the 3 repositories side by side)
-./k8s/deploy.sh --stub                   # or: Kubernetes (Docker Desktop) with auto-scaling
+./k8s/deploy.sh --stub                   # or: Kubernetes (k3s) with auto-scaling
 ```
 
 Then sign in with `POST /api/auth/login` as `atcc`, `operator` or `admin` (password: `DEMO_USER_PASSWORD` in

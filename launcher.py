@@ -162,8 +162,8 @@ class Launcher:
                     self.cmd_compose, task='docker compose')
         ttk.Checkbutton(start, text='with 2 query instances (CQRS, 8113 / 8123)',
                         variable=self.queries).pack(anchor='w', padx=18, pady=(0, 6))
-        self.action(start, 'Start on Kubernetes (auto-scaling 3 to 5 instances)',
-                    'Docker Desktop with Kubernetes enabled. Address: https://localhost:9443. First start takes a few '
+        self.action(start, 'Start on Kubernetes (auto-scaling 2 to 4 instances)',
+                    'Needs k3s or k3d (docs/running.md). Address: https://localhost. First start takes a few '
                     'minutes.', self.cmd_kubernetes, task='kubernetes')
         ttk.Checkbutton(start, text="also the teammates' services (1 instance each)",
                         variable=self.with_teammates).pack(anchor='w', padx=18, pady=(0, 6))
@@ -191,7 +191,7 @@ class Launcher:
                     'All the JUnit tests, a few minutes. No Docker needed. Stop the local instances first: they '
                     'lock the build.', self.cmd_unit_tests, task='unit tests')
         self.action(see, 'Generate load on Kubernetes (2 minutes)',
-                    'k6 with 30 users against https://localhost:9443. Watch the dashboard: the auto-scaler adds '
+                    'k6 with 30 users against https://localhost. Watch the dashboard: the auto-scaler adds '
                     'instances when CPU passes 70 %. Uses a lot of memory.', self.cmd_load, task='load')
         self.action(see, 'Load test: read model against write side (about 8 minutes)',
                     'k6 in its own Docker project (3 instances, 1 CPU each), first with the read model, then the same '
@@ -271,7 +271,7 @@ class Launcher:
 
     def cmd_kubernetes(self):
         if self.with_teammates.get():
-            return [BASH, '-c', 'OTHER_INSTANCES=1 ./k8s/deploy.sh']
+            return [BASH, 'k8s/deploy.sh']
         return [BASH, 'k8s/deploy.sh', '--stub']
 
     def cmd_postman(self):
@@ -290,7 +290,7 @@ class Launcher:
 
     def cmd_load(self):
         mount = os.path.join(ROOT, 'loadtest') + ':/scripts'
-        return ['docker', 'run', '--rm', '-v', mount, '-e', 'TARGETS=https://host.docker.internal:9443',
+        return ['docker', 'run', '--rm', '-v', mount, '-e', 'TARGETS=https://host.docker.internal',
                 '-e', 'DEMO_USER_PASSWORD=' + secret('DEMO_USER_PASSWORD'),
                 '-e', 'VUS=30', '-e', 'DURATION=120s', 'grafana/k6:latest', 'run', '--quiet', '/scripts/flightops.js']
 
@@ -391,7 +391,7 @@ class Launcher:
             self.say('\nNo local instances are running.\n')
 
     def open_dashboard(self):
-        candidates = [('https://localhost:9443', 'Kubernetes'), ('https://localhost:8443', 'Docker Compose'),
+        candidates = [('https://localhost', 'Kubernetes'), ('https://localhost:8443', 'Docker Compose'),
                       ('https://localhost:8083', 'local instances (HTTPS)'), ('http://localhost:8083', 'local instances')]
         for base, what in candidates:
             if answers(base + '/actuator/health'):
@@ -433,7 +433,7 @@ class Launcher:
                 'Query instances': any(answers(f'{s}://localhost:{QUERY_PORT}/actuator/health')
                                        for s in ('http', 'https')),
                 'RabbitMQ': answers(RABBITMQ_UI),
-                'Kubernetes service': answers('https://localhost:9443/actuator/health'),
+                'Kubernetes service': answers('https://localhost/actuator/health'),
                 'Docker Compose': answers('https://localhost:8443/actuator/health'),
             }
             self.output.put((states, 'status'))

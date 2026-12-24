@@ -7,7 +7,7 @@ data (write database, read database, message broker).
 
 ## Monitoring (PL3 p.19)
 
-**Dashboard:** open `/dashboard` on any instance or on the load balancer (https://localhost:9443/dashboard on
+**Dashboard:** open `/dashboard` on any instance or on the load balancer (https://localhost/dashboard on
 Kubernetes, https://localhost:8443/dashboard with docker-compose) and sign in (e.g. `admin`). It refreshes every 2 s
 and shows every instance (health, CPU, memory, requests per second, flights as owner / backup, copies waiting, its
 view of the peers), where each aircraft's flights are stored, the instances that joined or left (Kubernetes) and the
