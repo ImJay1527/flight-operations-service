@@ -42,3 +42,13 @@ sum(increase(sfo_saga_duration_seconds_bucket{le="5.0"}[30d])) / sum(increase(sf
 `python3 k8s/slo.py` runs a load test through the entry of the cluster (k6, `loadtest/system.js`: queries to the three
 services and SFO sagas at a constant rate), measures each SLI with Prometheus over that time, and fails if an SLO is
 not met. It is a step of the pipeline (job *Whole system on k3s*); the result is in the artifact `evidence`.
+
+Result of 2026-12-24 ([pipeline run](https://github.com/ImJay1527/flight-operations-service/actions/runs/51498989604), 30 queries/s and 2 sagas/s for 60 s, [details](results/slo.md)): every SLO met.
+
+| Service | Availability | Latency, p95 | Sagas within 5 s |
+|---|---|---|---|
+| Flight Operations | 100% | 132 ms | 100% |
+| Aircraft & Maintenance | 100% | 47 ms | |
+| Airports & Routes | 100% | 50 ms | |
+
+One minute under load does not prove 30 days of 99.5%: it shows that the system meets the levels at this rate.

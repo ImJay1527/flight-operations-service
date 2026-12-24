@@ -43,4 +43,5 @@ cluster, without the data.
 ## Evidence
 
 `k8s/canary-demo.sh`, in the pipeline (job *Whole system on k3s*): a good version is promoted, and one that answers
-`500` to half of the requests is rolled back.
+`500` to half of the requests is rolled back. [Result of 2026-12-24](../results/canary.md): the faulty version was
+rejected with 10% of the requests and 50% of errors, and the clients left it 60 s after they first reached it.

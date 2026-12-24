@@ -37,3 +37,28 @@ Messages that still fail after the attempts above are kept in a dead-letter queu
 
 `python3 k8s/experiments.py participant` and `python3 k8s/experiments.py airports` (variant F3) run on the deployed
 system, check their hypothesis and write what they observed to `evidence/`. Both are steps of the pipeline.
+
+Results of 2026-12-24 ([pipeline run](https://github.com/ImJay1527/flight-operations-service/actions/runs/51498989604), k3s on a GitHub runner, the three real services), with times and trace ids:
+[participant](results/experiment-participant.md), [airports](results/experiment-airports.md).
+
+| Experiment | Observed |
+|---|---|
+| 1. One of the two instances of Aircraft & Maintenance killed | 20 of 20 sagas `SCHEDULED`, the slowest in 4.6 s |
+| 1. No instance of Aircraft & Maintenance for 40 s | 5 of 5 sagas waited in `AWAITING_T3` and ended by themselves, 57 s after it was started again; each flight reserved exactly once |
+| 2. No instance of Airports & Routes for 2 minutes | 79 of 79 queries `200`, first seen marked as stale after 14 s; 76 of 76 new sagas refused with `503`, no flight left behind; back to normal 34 s after it was started again |
+
+The alert `CircuitBreakerOpen` needs one minute of open circuit, which needs 18 calls first. In this run it was still
+pending when the outage ended; in [another one](https://github.com/ImJay1527/flight-operations-service/actions/runs/51495055859) it fired.
+
+### What the experiments found
+
+The first runs did not confirm the hypotheses. Each cause was corrected and the experiment repeated:
+
+| Observed | Cause | Correction |
+|---|---|---|
+| Queries marked as stale only after 18 s (limit: 15 s) | An instance is only considered down after 3 failed health checks, made every 5 s | Health checks every 3 s |
+| `CircuitBreakerOpen` never fired | Resilience4j moved the circuit to half-open by itself every 10 s, so it was never open for a minute | It stays open until a call or a health check succeeds ([ADR 0016](decisions/0016-resilience4j-airports-routes.md)) |
+| New sagas refused with `503` while Aircraft & Maintenance was down | A pod just added by the auto-scaler did not have the local copy of the aircraft | A new instance takes over the copies of its peers ([ADR 0014](decisions/0014-local-copies-of-other-services-data.md)) |
+
+While looking for the last one we also found that removed pods stopped at once. They now finish their requests
+(`preStop`, graceful shutdown): in later runs the auto-scaler removed pods during experiment 2 and no query failed.
