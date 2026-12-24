@@ -46,15 +46,17 @@ spec:
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_USER } }
             - name: RABBITMQ_DEFAULT_PASS
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_PASSWORD } }
+          # Not rabbitmq-diagnostics: each call starts an Erlang VM in this container. With the CPU busy it timed out,
+          # and Kubernetes restarted a broker that was working. The port opens at the end of the start.
           readinessProbe:
-            exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
+            tcpSocket: { port: amqps }
             periodSeconds: 10
-            timeoutSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
-            exec: { command: ["rabbitmq-diagnostics", "-q", "check_running"] }
+            tcpSocket: { port: amqps }
             initialDelaySeconds: 60
             periodSeconds: 30
-            timeoutSeconds: 15
+            timeoutSeconds: 10
           resources:
             requests: { cpu: 50m, memory: 256Mi }
             limits: { cpu: "1", memory: 512Mi }
