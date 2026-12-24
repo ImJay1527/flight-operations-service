@@ -63,7 +63,8 @@ runs the steps below. Each one also runs by hand after `./k8s/deploy.sh`, and wr
 | `./k8s/canary-demo.sh` | A good version is promoted, a faulty one is rolled back |
 
 The other two services are taken from their repositories (`AIRCRAFT_REF`, `AIRPORTS_REF`). The runner has little CPU, and its
-speed varies: two runs missed the service levels of the load test, which now has a warm-up ([slo.md](slo.md#verification-under-load)).
+speed varies. That is how the load test found a defect in the sending of the saga commands
+([slo.md](slo.md#what-the-load-test-found)).
 
 ## Postman (PL3 p.17)
 

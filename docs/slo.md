@@ -43,31 +43,29 @@ sum(increase(sfo_saga_duration_seconds_bucket{le="5.0"}[30d])) / sum(increase(sf
 services and SFO sagas at a constant rate), measures each SLI with Prometheus over that time, and fails if an SLO is
 not met. It is a step of the pipeline (job *Whole system on k3s*); the result is in the artifact `evidence`.
 
-Result of 2026-12-24 ([pipeline run](https://github.com/ImJay1527/flight-operations-service/actions/runs/51498989604), 30 queries/s and 2 sagas/s for 60 s, [details](results/slo.md)): every SLO met.
+The same load runs first as a warm-up, until the auto-scaler has added its instances and all are ready. Its latency is in
+the report too, without a limit.
 
-| Service | Availability | Latency, p95 | Sagas within 5 s |
-|---|---|---|---|
-| Flight Operations | 100% | 132 ms | 100% |
-| Aircraft & Maintenance | 100% | 47 ms | |
-| Airports & Routes | 100% | 50 ms | |
+Result of 2026-12-24 ([pipeline run](https://github.com/ImJay1527/flight-operations-service/actions/runs/51539310321), 30 queries/s and 2 sagas/s for 60 s, [details](results/slo.md)): every SLO met.
 
-**Two of the later runs did not meet them** (05:40 and 06:50 UTC): availability stayed at 100%, but the p95 of Flight
-Operations was 2.5 s and 0.57 s, and in the first one only 17% of the sagas ended within 5 s. The request logs show why. The
-load makes the auto-scaler add two instances, one after the other, and here all of them share one machine: a starting
-instance takes the CPU of those that answer. The runners of GitHub differ in speed, and on the slowest ones the two starts
-lasted for the whole minute that was measured:
+| Service | Availability | Latency, p95 | Sagas within 5 s | p95 in the warm-up |
+|---|---|---|---|---|
+| Flight Operations | 100% | 222 ms | 100% | 492 ms |
+| Aircraft & Maintenance | 100% | 31 ms | | 196 ms |
+| Airports & Routes | 100% | 33 ms | | 265 ms |
 
-| Start of an instance, before the load | p95 under load | |
+### What the load test found
+
+Three earlier runs of the same day did not meet the SLOs, always on slower runners. Availability stayed at 100%, but the p95
+of Flight Operations was 2.5 s, 0.57 s and 1.75 s. There were two causes:
+
+| Cause | How it was seen | Correction |
 |---|---|---|
-| 26 s | 0.12 s | met |
-| 28 s | 0.22 s | met |
-| 30 s | 0.30 s | met |
-| 38 s | 0.57 s | not met |
-| 48 s | 2.46 s | not met |
+| Every replica sent the saga commands that it found in the shared table, so the participants handled the same command several times, and answered each time | With a load of 5 minutes: 2.8 repeated replies per saga, 73 sagas without a reply for 30 s, none of the measured ones finished within 5 s | A command is sent by one replica only ([saga.md](saga.md#idempotency)). Then: 0.24 repeated replies per saga, no saga waited 30 s |
+| The load makes the auto-scaler add two instances, one after the other. Here they share one machine, and a starting instance takes the CPU of those that answer | The latency in the request logs is highest while they start; on slow runners that lasted for the whole minute measured | The warm-up. The rate and the limits did not change |
 
-The same load now runs first as a warm-up, until the number of instances is final, and then the 60 s are measured. The
-rate and the limits are the same. The latency during the warm-up is in the report of each run, because clients do notice it:
-with one node, scaling out costs latency before it helps. Nodes of their own for the new instances would avoid it.
+The second one is not solved for the clients, only kept apart: with one node, scaling out costs latency before it helps.
+Nodes of their own for the new instances would avoid it.
 
 One minute under load does not prove 30 days of 99.5%. It shows that the system meets the levels at this rate if it has
 the CPU it needs; the whole system on one small machine has little to spare.
