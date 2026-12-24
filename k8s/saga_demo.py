@@ -19,7 +19,7 @@ from experiments import check, event, failed, finish, lines, note, reservations
 from system import KUBECTL, ROOT, http, kubectl, now, secret, token
 
 AIRCRAFT = 'CS-TPA'
-DAYS = iter(random.sample(range(1500, 3000), 100))   # after the days that experiments.py and slo.py use
+DAYS = iter(random.sample(range(1500, 3000), 100))   # experiments.py uses the days before
 
 
 def morning():

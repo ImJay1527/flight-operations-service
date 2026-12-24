@@ -56,7 +56,9 @@ def watch_pods():
         time.sleep(2)
 
 
-DAYS = iter(random.sample(range(40, 1400), 1300))   # every saga on its own day: they never compete
+# Every saga on its own day, so they never compete; each experiment has its own days, since they run one after the other.
+FIRST_DAY = {'participant': 40, 'airports': 720}.get(sys.argv[1] if len(sys.argv) > 1 else '', 40)
+DAYS = iter(random.sample(range(FIRST_DAY, FIRST_DAY + 680), 680))
 
 
 def schedule(planner, aircraft='CS-TPA'):
@@ -94,8 +96,11 @@ def parse(instant):
 
 def steady(planner):
     note('\n## Steady state\n')
-    ids = [schedule(planner)[2]['sagaId'] for _ in range(5)]
-    ended = finish(planner, ids, 40)
+    answers = [schedule(planner) for _ in range(5)]
+    for status, _, body in answers:
+        if status != 202:
+            event(f'saga not accepted: {status} {body}')
+    ended = finish(planner, [body['sagaId'] for status, _, body in answers if status == 202], 40)
     check('5 sagas end SCHEDULED', len(ended) == 5 and all(s['state'] == 'SCHEDULED' for s in ended.values()),
           f'median {statistics.median(took(s) for s in ended.values()):.2f} s' if ended else 'none ended')
 
