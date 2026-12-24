@@ -116,10 +116,23 @@ def ready(deployment):
     return int(kubectl('get', 'deployment', deployment, '-o', 'jsonpath={.status.readyReplicas}') or 0)
 
 
+def read(path, token):
+    """The answer of a query. A service that has just started may not get requests yet, so it is asked again for 60 s: no
+    answer must not look like an empty one."""
+    deadline = time.time() + 60
+    while True:
+        status, _, body = http('GET', path, token)
+        if status == 200:
+            return body
+        if time.time() > deadline:
+            raise RuntimeError(f'GET {path}: {status} {body}')
+        time.sleep(1)
+
+
 def reservations(auditor, aircraft):
     """The reservation events of the aircraft's stream, as text."""
-    status, _, events = http('GET', f'/api/v3/aircraft/{aircraft}/events', auditor)
-    return [str(e) for e in events if 'RESERVED' in str(e).upper().replace('_', '')] if status == 200 else []
+    events = read(f'/api/v3/aircraft/{aircraft}/events', auditor)
+    return [str(e) for e in events if 'RESERVED' in str(e).upper().replace('_', '')]
 
 
 def reserved_once(auditor, sagas, aircraft):

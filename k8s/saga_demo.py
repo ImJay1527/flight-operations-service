@@ -15,7 +15,7 @@ import threading
 import time
 import urllib.request
 
-from experiments import check, event, failed, finish, lines, note, reservations
+from experiments import check, event, failed, finish, lines, note, pods, read, reservations
 from system import KUBECTL, ROOT, http, kubectl, now, secret, token
 
 AIRCRAFT = 'CS-TPA'
@@ -88,7 +88,7 @@ def concurrent():
     held = [sum(any(s['flightNumber'] in e for e in events) for s in sagas) for _, sagas in results]
     check('the event store holds one reservation per round', held == [1] * len(results), held)
     time.sleep(3)   # the read model follows the write side
-    flights = [http('GET', f'/api/v3/flight-operations/{s["flightNumber"]}', planner)[2].get('status') == s['state']
+    flights = [read(f'/api/v3/flight-operations/{s["flightNumber"]}', planner)['status'] == s['state']
                for _, sagas in results for s in sagas]
     check('each flight has the state of its saga', len(flights) == 10 and all(flights))
 
@@ -155,18 +155,26 @@ def slots(saga_id):
 
 def state(planner, auditor, saga):
     """All that the saga changed, in the three services."""
-    aircraft = http('GET', f'/api/v3/aircraft/{AIRCRAFT}/events', auditor)[2]
-    return {'saga': http('GET', f'/api/v3/sagas/{saga["sagaId"]}', planner)[2],
-            'flight': http('GET', f'/api/v3/flight-operations/{saga["flightNumber"]}', planner)[2],
+    aircraft = read(f'/api/v3/aircraft/{AIRCRAFT}/events', auditor)
+    return {'saga': read(f'/api/v3/sagas/{saga["sagaId"]}', planner),
+            'flight': read(f'/api/v3/flight-operations/{saga["flightNumber"]}', planner),
             'departure slots': slots(saga['sagaId']),
             'events of the aircraft': [e for e in aircraft if saga['sagaId'] in str(e) or saga['flightNumber'] in str(e)]}
+
+
+def logs():
+    """Of every instance of Flight Operations; one that the auto-scaler is still creating has none."""
+    text = ''
+    for pod in pods():
+        with contextlib.suppress(subprocess.CalledProcessError):
+            text += kubectl('logs', pod, '-c', 'flightops', '--since=3m')
+    return text
 
 
 def ignored(saga_id, count):
     """How many replies the orchestrator reports as duplicates of this saga; waits up to 20 s for `count`."""
     for _ in range(10):
-        logs = kubectl('logs', '-l', 'app=flightops', '-c', 'flightops', '--tail=-1', '--since=3m')
-        seen = sum(saga_id in line and 'is a duplicate or late, ignored' in line for line in logs.splitlines())
+        seen = sum(saga_id in line and 'is a duplicate or late, ignored' in line for line in logs().splitlines())
         if seen >= count:
             break
         time.sleep(2)
