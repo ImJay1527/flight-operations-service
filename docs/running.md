@@ -129,7 +129,8 @@ python3 k8s/saga_demo.py duplicate  # or concurrent: the two properties of the s
 ```
 
 `deploy.sh` makes the secrets (`.env`) and the certificates if they do not exist, builds the images, imports them and
-waits until every pod is ready. Below, `kubectl` is `sudo k3s kubectl` on k3s.
+waits until every pod is ready. The first time, one replica of each of the other two services starts alone: their
+replicas share a database and fill it if it is empty, and two at once inserted everything twice in one of our runs. Below, `kubectl` is `sudo k3s kubectl` on k3s.
 
 | Address (https://localhost) | Service |
 |---|---|

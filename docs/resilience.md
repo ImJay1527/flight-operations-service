@@ -60,5 +60,8 @@ The first runs did not confirm the hypotheses. Each cause was corrected and the 
 | `CircuitBreakerOpen` never fired | Resilience4j moved the circuit to half-open by itself every 10 s, so it was never open for a minute | It stays open until a call or a health check succeeds ([ADR 0016](decisions/0016-resilience4j-airports-routes.md)) |
 | New sagas refused with `503` while Aircraft & Maintenance was down | A pod just added by the auto-scaler did not have the local copy of the aircraft | A new instance takes over the copies of its peers ([ADR 0014](decisions/0014-local-copies-of-other-services-data.md)) |
 
-While looking for the last one we also found that removed pods stopped at once. They now finish their requests
+A check of the deployed system also failed once because both replicas of Airports & Routes had filled their empty database at
+the same moment, so each airport existed twice and T2 refused every command. `k8s/deploy.sh` now starts one replica first.
+
+While looking for the last one of the table we also found that removed pods stopped at once. They now finish their requests
 (`preStop`, graceful shutdown): in later runs the auto-scaler removed pods during experiment 2 and no query failed.
