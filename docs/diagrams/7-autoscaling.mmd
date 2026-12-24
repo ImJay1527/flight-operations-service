@@ -28,7 +28,7 @@ sequenceDiagram
     P0-->>P3: the flights flightops-3 should hold
     Note over P3: applies them, then reports ready (start-up takes about 25 s on the test laptop)
     K8s->>P3: readiness probe OK: load balancer sends it requests
-    P0->>P3: health check GET /actuator/health (every 5 s)
+    P0->>P3: health check GET /actuator/health (every 3 s)
     P3-->>P0: 200 UP: first answer
     Note over P0: 1 s later (also 10 s after the change and every 60 s): hand-off<br/>until then a lookup of a left-over copy asks the holders first
     P0->>P3: POST /internal/replicas (each flight P0 no longer holds)

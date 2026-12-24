@@ -104,7 +104,7 @@ clients only ever use REST (P2 p.2).
 | Read model repair | Periodic pull from every write side | Async, every 30 s, at startup, after a peer recovers | HTTPS `/internal/flights/all` | Safety net for lost events; the write side is the source of truth |
 | Query on the fallback path | Scatter-gather | Sync | HTTPS `/internal/flights/**` | Assignment 1 path, used only while the read model is not `READY` |
 | Aircraft, route or airport not copied yet | Request/response, round-robin with failover | Sync | REST over HTTPS, service JWT | Rare; the copies answer otherwise |
-| Peer and service health | Polling | Async, every 5 s | HTTPS `/actuator/health` | Closes circuit breakers as soon as an instance recovers |
+| Peer and service health | Polling | Async, every 3 s | HTTPS `/actuator/health` | Closes circuit breakers as soon as an instance recovers |
 
 Diagrams: [9 Messaging topology](diagrams/9-messaging-topology.png), [10 Event flow](diagrams/10-event-flow.png),
 [6 Replication](diagrams/6-replication.png), [3 Forwarding](diagrams/3-forwarding.png).
@@ -150,7 +150,7 @@ status codes ([0004](decisions/0004-503-for-unreachable-data.md)), resilience
   * *Circuit breaker*: after 3 failures in a row an instance is skipped for 10 s (fail fast; a struggling instance
     isn't flooded). Then one trial request is let through: success closes the circuit, failure skips it for twice
     as long (max 60 s).
-  * *Health checks*: every 5 s each instance calls `/actuator/health` on its peers and on the other services'
+  * *Health checks*: every 3 s each instance calls `/actuator/health` on its peers and on the other services'
     instances. A recovered instance is used again as soon as it answers.
   * *Load balancing*: incoming requests through nginx (least connections); between instances, the peer asked first
     for a single flight rotates per request; calls to other services go round-robin.

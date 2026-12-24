@@ -25,8 +25,8 @@ public class HealthChecker {
         this.restClient = builder.clone().requestFactory(httpClientFactory.create(Duration.ofMillis(timeoutMs))).build();
     }
 
-    @Scheduled(initialDelayString = "${sidis.resilience.health-check-interval-ms:5000}",
-               fixedDelayString = "${sidis.resilience.health-check-interval-ms:5000}")
+    @Scheduled(initialDelayString = "${sidis.resilience.health-check-interval-ms:3000}",
+               fixedDelayString = "${sidis.resilience.health-check-interval-ms:3000}")
     public void checkAll() {
         registry.all().forEach(this::check);
     }
