@@ -134,9 +134,10 @@ INFRA=(statefulset/rabbitmq statefulset/flightops-saga-db)
 if [[ -z "$STUB" ]]; then
   k apply -f k8s/keycloak.yaml -f "$AIRCRAFT/k8s/postgres.yaml" -f "$AIRPORTS/k8s/airports-db.yaml" >/dev/null
   # its probes run mongosh (Node.js), which needs more than the default 1 s and most of 0.25 CPU: without these changes
-  # Kubernetes restarts the database for ever
+  # Kubernetes restarts the database for ever. They also run inside its container, so they count for its memory limit:
+  # with 384Mi it stopped by itself four times under load, and T3 waits for this database after each reservation
   sed -E -e 's/^( *)periodSeconds: .*/\1periodSeconds: 20\n\1timeoutSeconds: 10/' -e '/timeoutSeconds: 1$/d' \
-    -e 's/cpu: 250m/cpu: "1"/' "$AIRCRAFT/k8s/mongodb.yaml" | k apply -f - >/dev/null
+    -e 's/cpu: 250m/cpu: "1"/' -e 's/memory: 384Mi/memory: 768Mi/' "$AIRCRAFT/k8s/mongodb.yaml" | k apply -f - >/dev/null
   INFRA+=(deployment/keycloak statefulset/aircraft-db statefulset/aircraft-read-db statefulset/airports-db)
   if [[ "${OBSERVABILITY:-yes}" == yes ]]; then
     for part in jaeger prometheus loki grafana; do k apply -f "$AIRPORTS/k8s/observability/$part.yaml" >/dev/null; done
