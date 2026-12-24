@@ -6,30 +6,33 @@ config:
 ---
 %% C4 Level 1 - System Context: Flight Operations and the people and systems around it (no technology details)
 flowchart TB
-    atcc["<b>ATCC operator</b><br/>[Person]<br/><br/>Air Traffic Control Centre:<br/>plans and follows flights"]
-    office["<b>Backoffice operator</b><br/>[Person]<br/><br/>Follows the departures<br/>of an airport"]
+    planner["<b>Flight planner</b><br/>[Person]<br/><br/>Plans and follows flights"]
+    auditor["<b>Auditor</b><br/>[Person]<br/><br/>Reads everything,<br/>changes nothing"]
     admin["<b>Administrator</b><br/>[Person]<br/><br/>Runs and watches the system"]
-    maint["<b>Maintenance staff</b><br/>[Person]<br/><br/>Technicians and supervisors"]
 
-    fo["<b>Flight Operations</b><br/>[Software System]<br/><br/>Schedules flights, assigns aircraft to routes,<br/>checks that an aircraft<br/>is available, reports utilization<br/>and fuel efficiency.<br/>Signs in every AISafe user."]
+    fo["<b>Flight Operations</b><br/>[Software System]<br/><br/>Schedules flights, assigns aircraft to routes,<br/>checks that an aircraft<br/>is available, reports utilization<br/>and fuel efficiency.<br/>Coordinates the reservations<br/>that a flight needs."]
 
-    am["<b>Aircraft & Maintenance</b><br/>[Software System - another team]<br/><br/>Aircraft models, the fleet<br/>and its status, maintenance"]
-    ar["<b>Airports & Routes</b><br/>[Software System - another team]<br/><br/>Airports, the models they<br/>are certified for, routes"]
+    am["<b>Aircraft & Maintenance</b><br/>[Software System - of the same group]<br/><br/>Aircraft models, the fleet<br/>and its status, maintenance"]
+    ar["<b>Airports & Routes</b><br/>[Software System - of the same group]<br/><br/>Airports, the models they<br/>are certified for, routes"]
 
-    atcc -->|"Schedules and cancels<br/>flights, looks them up,<br/>reads reports"| fo
-    office -->|"Reads the departures<br/>of an airport"| fo
+    planner -->|"Schedules and cancels<br/>flights, looks them up,<br/>reads reports"| fo
+    auditor -->|"Reads flights, sagas<br/>and reports"| fo
     admin -->|"Watches the instances<br/>(dashboard, health, metrics)"| fo
-    maint -->|"Signs in"| fo
-    maint -->|"Records maintenance<br/>(with the same sign-in)"| am
+    fo <-.->|"Reserve the aircraft, release it<br/>(commands and replies)"| am
+    fo <-.->|"Reserve a departure slot, release it<br/>(commands and replies)"| ar
     am -.->|"Aircraft created, status changed<br/>(events, asynchronous)"| fo
     ar -.->|"Airports and routes created,<br/>changed, deactivated<br/>(events, asynchronous)"| fo
     fo -.->|"Flights scheduled, cancelled,<br/>completed (events, asynchronous)"| am
     fo -->|"Aircraft not known yet:<br/>model, range, seats, status"| am
     fo -->|"Route or airport not known yet:<br/>details, certified models"| ar
+    fo -->|"Its own tokens, and the<br/>keys to check the users'"| kc
+    admin -->|"Sign in (every user)"| kc
+
+    kc["<b>Keycloak</b><br/>[Software System]<br/><br/>Users, roles and tokens<br/>of the three services"]
 
     classDef person fill:#08427b,stroke:#052e56,color:#ffffff
     classDef system fill:#1168bd,stroke:#0b4884,color:#ffffff
     classDef external fill:#999999,stroke:#6b6b6b,color:#ffffff
-    class atcc,office,admin,maint person
+    class planner,auditor,admin person
     class fo system
-    class am,ar external
+    class am,ar,kc external
