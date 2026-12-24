@@ -98,6 +98,14 @@ jobs:
             --env-var "demoPassword=$DEMO_USER_PASSWORD"
 
       # these run even if an earlier test failed: each one tells something different
+      - name: Concurrent sagas for one aircraft never both succeed
+        if: "!cancelled() && steps.deploy.outcome == 'success'"
+        run: python3 k8s/saga_demo.py concurrent
+
+      - name: Every message of a saga published twice changes nothing
+        if: "!cancelled() && steps.deploy.outcome == 'success'"
+        run: python3 k8s/saga_demo.py duplicate
+
       - name: Load test, and the SLOs measured with Prometheus
         if: "!cancelled() && steps.deploy.outcome == 'success'"
         run: python3 k8s/slo.py
