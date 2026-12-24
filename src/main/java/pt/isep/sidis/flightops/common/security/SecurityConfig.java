@@ -90,7 +90,7 @@ public class SecurityConfig {
         config.setAllowedOriginPatterns(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id", "X-Read-Side"));
-        config.setExposedHeaders(List.of("X-Instance", "X-Request-Id", "X-Data-Source",
+        config.setExposedHeaders(List.of("X-Instance", "X-Version", "X-Request-Id", "X-Data-Source",
                 "X-Partial-Result", "X-Unreachable-Peers", "X-Stored-On", "X-Replicas", "Location", "Retry-After",
                 "X-Read-Side", "X-Read-Model", "X-Read-Model-Updated"));
         config.setMaxAge(3600L);

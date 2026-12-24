@@ -20,6 +20,6 @@
 | Data | `events` | 1 | domain events (write side -> read side) | `api.dto` |
 | Data | `api.dto` | 8 | request / response objects | `domain` |
 | Data | `domain` | 9 | entities | - |
-| Shared | `common` | 21 | crypto, exceptions, HTTP client, security, metrics, tracing | - |
+| Shared | `common` | 22 | crypto, exceptions, HTTP client, security, metrics, tracing | - |
 
 No package cycles: no two packages import each other.
