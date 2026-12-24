@@ -10,7 +10,7 @@ the [logical view](c4-model.md#logical-view-uml)), then the architecture.
 | Term | Meaning |
 |---|---|
 | **Scheduled flight** (`ScheduledFlight`) | An aircraft assigned to a route for a departure and an arrival time (US212). Identified by its flight number, a UUID. The only business entity of the service |
-| **Flight status** (`FlightStatus`) | `SCHEDULED` when booked; `CANCELED` by a cancel command; `COMPLETED` by a complete command, allowed only after departure. Cancelled flights count in no report |
+| **Flight status** (`FlightStatus`) | `PENDING` while its saga runs, then `SCHEDULED` or `REJECTED`; `SCHEDULED` at once when booked with API v2; `CANCELED` by a cancel command; `COMPLETED` by a complete command, allowed only after departure. Cancelled flights count in no report |
 | **Overlap check** | A booking is refused (`409`) if the aircraft already has a scheduled flight that overlaps the new one's departure-to-arrival window widened by 30 minutes on each side (turnaround buffer) |
 | **Aircraft booking lock** (`AircraftBookingLock`) | One row per aircraft, locked during a booking so that two bookings of the same aircraft cannot pass the overlap check together |
 | **Departures board** | The non-cancelled flights leaving an airport within the next N hours (default 24), for backoffice operators |
@@ -20,9 +20,31 @@ the [logical view](c4-model.md#logical-view-uml)), then the architecture.
 | **Route data** (`RouteInfo`) | What Airports & Routes says about a route: status (only `ACTIVE` can be booked), distance, origin and destination airports, minimum range and minimum capacity required |
 | **Airport data** (`AirportInfo`) | What Airports & Routes says about an airport: status (only `OPERATIONAL` can be used) and the aircraft models it is certified for |
 | **Booking rules** | A booking needs an active route with both airports operational and certified for the aircraft's model, an available aircraft whose maximum range covers the route's distance and whose active capacity meets the route's minimum, and no overlap |
-| **System user** (`SystemUser`) | A person who signs in, with a BCrypt password hash and a list of roles (ATCC, BACKOFFICE_OPERATOR, MAINTENANCE_TECHNICIAN, MAINTENANCE_SUPERVISOR, ADMIN) |
+| **Departure slot** | The right to depart from an airport in a given hour (UTC). Limited per airport; reserved in Airports & Routes (T2) |
+| **Turnaround** | Time on the ground between two flights of an aircraft: 30 minutes checked in T1, 38 (30 + G) in T3 |
+| **Rule R2** | The variant of group 8: the longest runway of both airports must have the length that the aircraft model needs |
+| **System user** (`SystemUser`) | A person who signs in without Keycloak (development, tests), with a BCrypt password hash and a list of roles (ATCC, BACKOFFICE_OPERATOR, MAINTENANCE_TECHNICIAN, MAINTENANCE_SUPERVISOR, ADMIN) |
 | **Flight document** (`FlightDocument`) | A flight in the read database (MongoDB collection `flights`), shaped for the queries |
 | **Aircraft and route statistics** (`AircraftStatsDocument`, `RouteStatsDocument`) | The utilization and fuel-efficiency reports, stored already computed in the read database (`aircraft_stats`, `route_stats`) |
+
+## Assignment 3
+
+| Term | Meaning |
+|---|---|
+| **Saga** | A sequence of local transactions in several services. If one is refused, the earlier ones are undone by compensations ([saga.md](saga.md)) |
+| **SFO saga** | "Schedule Flight Operation": T1 flight `PENDING`, T2 departure slot, T3 aircraft, T4 flight `SCHEDULED` |
+| **Orchestrator** (`SfoOrchestrator`) | The part that sends each command of the saga, waits for its reply and decides the next step. Every instance runs one, over a shared saga database |
+| **Compensation** | A new transaction that undoes an earlier step, e.g. `ReleaseSlot` |
+| **Compensable, pivot, retriable** | A step that can be undone (T1, T2); the step that decides the outcome (T3); a step that cannot be refused and is repeated until it succeeds (T4) |
+| **Semantic lock** | The state `PENDING`, which already occupies the aircraft although the saga has not ended |
+| **Idempotent consumer** | A consumer for which a repeated message, recognised by its `eventId` or `sagaId`, changes nothing |
+| **Circuit breaker** | Stops the calls to a service that keeps failing: closed, open, then half-open to try again ([resilience.md](resilience.md)) |
+| **Stale data** | Data from the local copies while its service is unavailable, marked with `X-Data-Stale` |
+| **Canary** | A new version that first gets 10% of the requests, and is promoted or rolled back by its error rate and p95 ([ADR 0021](decisions/0021-canary-with-the-statefulset-and-traefik.md)) |
+| **Consumer contract (Pact)** | What a consumer expects of a provider, written by the consumer's tests and checked by the provider's |
+| **SLI, SLO** | A measured indicator of the service, and the value it should keep ([slo.md](slo.md)) |
+| **Keycloak** | The identity provider: users, roles and tokens of the three services |
+| **Mutual TLS** | Both sides of a connection show a certificate; required on `/internal/**` |
 
 ## Architecture
 
@@ -55,5 +77,5 @@ the [logical view](c4-model.md#logical-view-uml)), then the architecture.
 | **Dead-letter queue (DLQ)** | `flight.events.dlq`: messages that failed 3 times, expired or overflowed ([ADR 0013](decisions/0013-at-least-once-idempotent-consumers.md)) |
 | **Local copy** (`AircraftCopy`, `RouteCopy`, `AirportCopy`) | Tables `aircraft_copy`, `route_copy`, `airport_copy`: the other services' data a booking needs, fed by their events ([ADR 0014](decisions/0014-local-copies-of-other-services-data.md)) |
 | **Stub mode** | `stub` profile: built-in aircraft and route data, so the service runs without the other two services |
-| **Service token** | A JWT with role `SERVICE`, valid 5 minutes, carried by every call between instances and services |
+| **Service token** | A JWT with role `SERVICE`, from Keycloak (Client Credentials) or, without it, made by the service for 5 minutes; carried by every call between instances and services |
 | **AP** | Available and partition-tolerant (CAP): the system keeps answering during a partition and converges afterwards ([ADR 0003](decisions/0003-availability-over-consistency.md)) |

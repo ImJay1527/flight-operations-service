@@ -4,7 +4,7 @@
 
 The architecture of the Flight Operations service at four zoom levels (C4: Context, Containers, Components, Code),
 plus the views of Kruchten's 4+1 model (logical, development, process, physical) and the scenarios that tie them
-together (the "+1"). The other two AISafe services are shown as external systems: they belong to other teams.
+together (the "+1"). The other two AISafe services are shown as external systems: they are built by the other members of the group.
 
 Contents: [Notation](#notation) · [L1 Context](#level-1--system-context) · [L2 Containers](#level-2--containers) ·
 [L3 Components](#level-3--components) · [L4 Code](#level-4--code) · [Logical view](#logical-view-uml) ·
@@ -30,7 +30,7 @@ level and leaves the rest to the next one.
 | Software system in scope | blue | Flight Operations |
 | Container | mid blue | something that runs on its own: an application, a database, a page in the browser |
 | Component | light blue | a group of classes inside a container, with one responsibility (the Java package is in brackets) |
-| External | grey | another team's system, or infrastructure we use but don't build |
+| External | grey | another member's service, or infrastructure we use but don't build |
 | Shown in another diagram | white, dashed | a placeholder that points to the diagram that details it |
 | Dashed frame | – | the boundary of the system or container being zoomed into |
 
@@ -44,10 +44,12 @@ Sources: `docs/c4/*.mmd` and `docs/diagrams/*.mmd` (Mermaid, kept in git next to
 
 ![C4 Level 1 - System context](c4/1-context.png)
 
-* **ATCC operators** schedule and cancel flights, look them up and read the utilization and fuel-efficiency
-  reports. **Backoffice operators** read an airport's departures. **Administrators** watch the instances.
-* **Every AISafe user signs in here.** The token is accepted by the other two services as well (same signing key),
-  which is why maintenance staff, who work in Aircraft & Maintenance, also sign in through Flight Operations.
+* **Flight planners** schedule and cancel flights, look them up and read the utilization and fuel-efficiency reports.
+  **Auditors** read everything and change nothing. **Administrators** also watch the instances.
+* **Every user signs in at Keycloak**, since Assignment 3. The three services accept its tokens and check them
+  themselves, with its public keys. Without Keycloak (development, tests) the sample users sign in at this service.
+* **A flight needs two reservations**: a departure slot in Airports & Routes and the aircraft in Aircraft & Maintenance.
+  Flight Operations coordinates them with commands and replies ([the SFO saga](saga.md)), and undoes them if one is refused.
 * Before a flight is booked, Flight Operations checks that the aircraft is available and can fly the route (model,
   range, seats), that the route is active and that both airports are certified for the model. Since Assignment 2 it
   answers these questions from **its own copies** of the other services' data, which **Aircraft & Maintenance** and
@@ -66,16 +68,18 @@ Sources: `docs/c4/*.mmd` and `docs/diagrams/*.mmd` (Mermaid, kept in git next to
 | Container | Technology | Responsibility |
 |---|---|---|
 | Flight Operations API | Java 21, Spring Boot | REST API. **3 instances** (Kubernetes: 2 to 4, auto-scaled). Flights are sharded by aircraft and each is kept on 2 instances (owner + backup); an instance asks the others for what it doesn't hold |
+| Saga database | PostgreSQL 16 | **one, shared by the instances**: the state and history of every SFO saga, and the command it waits for, so any instance can continue it ([ADR 0020](decisions/0020-one-saga-database-and-readiness.md)) |
 | Flight database (write side) | PostgreSQL 16 | **one per instance**: that instance's flights, the replication outbox, the users. Route, aircraft and airports of each flight are encrypted (AES-256). Changed by commands only |
-| Message broker | RabbitMQ 3 (AMQP) | **one for the whole system**: exchange `aisafe.events`, one queue per instance of every service (`flight.events.<instance>`), dead letters in `flight.events.dlq`. Carries every change as an event: to the other flight-ops instances' read models and to the other services ([Messaging](architecture.md#messaging-assignment-2)) |
+| Message broker | RabbitMQ 3 (AMQP) | **one for the whole system**: exchange `aisafe.events`, one queue per instance of every service (`flight.events.<instance>`), dead letters in `flight.events.dlq`. Carries every change as an event: to the other flight-ops instances' read models and to the other services. Also the commands and replies of the saga, in one queue per service ([Messaging](architecture.md#messaging-assignment-2)) |
 | Read database (CQRS read model) | MongoDB 7 | **one per instance**: every flight of the cluster and the reports already computed (`flights`, `aircraft_stats`, `route_stats`), the same fields encrypted. Answers the queries; updated after every change and rebuilt from the write side ([CQRS](architecture.md#cqrs-assignment-2)) |
-| Load balancer | nginx (Docker Compose) or a Kubernetes Service | one address for the clients; requests go to healthy instances only |
+| Keycloak | Keycloak 26 (external) | users, roles and tokens of the three services ([security](security.md)) |
+| Load balancer | nginx (Docker Compose) or Traefik (k3s) | one address for the clients; requests go to healthy instances only |
 | Dashboard | HTML + JavaScript in the browser (served by the API) | live view of all instances, refreshed every 2 s |
 
 Clients, the load balancer and the API instances talk HTTPS with TLS 1.3 only. Calls to the other two services
-use HTTPS with TLS 1.3 too (the same dev CA), also between their own instances. Users carry a user
-JWT; instances calling each other or the other services carry a short-lived service JWT (role `SERVICE`), and
-`/internal/**` accepts only that.
+use HTTPS with TLS 1.3 too (the same dev CA), also between their own instances. Users carry a
+token of Keycloak. Instances calling each other or the other services carry a service token (role `SERVICE`, Client
+Credentials) and show a client certificate (mutual TLS); `/internal/**` accepts only that.
 
 ## Level 3 – Components
 
@@ -340,6 +344,8 @@ The topology the event travels through:
 | T2, departure slot | compensable | `ReleaseSlot` | Before T3, because giving back a slot leaves no trace, while a reservation is a permanent event of the aircraft |
 | T3, aircraft | **pivot** | none during the saga | The last step that can refuse. After it the saga only goes forward |
 | T4, flight `SCHEDULED` | retriable | none | Cannot be refused: it is repeated until it succeeds |
+
+Concurrent sagas and repeated messages: [saga.md](saga.md).
 
 ### The SFO saga is compensated
 

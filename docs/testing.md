@@ -2,9 +2,10 @@
 
 [Documentation guide](README.md) · [Running](running.md) · [Testing](testing.md) · [Operations](operations.md) · [Security](security.md) · [Limitations](limitations.md)
 
-Three levels of evidence (PL3 p.15-17): JUnit tests, including integration tests with real instances,
-databases and broker; the Postman collection, run against three local instances or the whole system; and the
-request id that traces one request through every instance it touches.
+Levels of evidence: JUnit tests, including integration tests with real instances, databases and broker; consumer
+contracts (Pact); two Postman collections; and, since Assignment 3, a pipeline that deploys the three services on k3s and
+tests [the whole system](#the-whole-system-on-kubernetes-assignment-3). A request id follows one request through every
+instance (PL3 p.15-17).
 
 ## Automated tests (JUnit)
 
@@ -13,7 +14,7 @@ request id that traces one request through every instance it touches.
 ```
 
 The tests that use MongoDB or RabbitMQ (`MongoReadModelTest`, `CqrsIntegrationTest`, `MessagingIntegrationTest`,
-`QueryInstanceIntegrationTest`)
+`QueryInstanceIntegrationTest`, `SagaIntegrationTest`)
 start them in Docker (Testcontainers) and are skipped when Docker is not running; CI runs them.
 
 | Test | What it covers |
@@ -32,9 +33,41 @@ start them in Docker (Testcontainers) and are skipped when Docker is not running
 | `QueryInstanceIntegrationTest` | **Real RabbitMQ and MongoDB**, two command instances and a **query instance** (profile `query`), the 30 s sync turned off: the query instance is not a member (`role: queries only`) and has its own queue; a booking reaches it through the broker only; asked for the write side, a command instance answers (`X-Data-Source: peer:`); the utilization report from its read model; a booking or a cancel sent to it → 405 (401 without a token, login works); commands work with it stopped, and a new query instance starts with the whole read model |
 | `ReplicationIntegrationTest` | **Three real instances**, 2 copies of each flight: a booking copied to the backup, the owner stopped → its flights still readable and lists complete, bookings go to the backup, a cancel while it is down; the owner restarts with an empty database and catches up; the backup's outbox empties; `/api/cluster/overview` shows the 3 instances and each flight once as owner and once as backup |
 
+Assignment 3:
+
+| Test | What it covers |
+|---|---|
+| `SagaIntegrationTest` | **Real RabbitMQ** and two instances with one saga store: a saga that succeeds, one refused in T2 and one in T3 with their compensations, the cancellation, an unreadable reply sent back by an administrator, one trace per saga. Every reply is sent twice |
+| `saga/SfoOrchestratorTest` | The orchestrator step by step: resuming a saga on another instance, a command sent again with the same `eventId`, repeated and late replies, concurrent changes caught by the version, a T1 that never finished |
+| `saga/FlightCancelledListenerTest`, `saga/SagaTracingTest` | The release of the reservations of a cancelled flight; the trace of the request continued by the messages |
+| `AirportsRoutesGuardTest` | Resilience4j with the values of group 8: 4 attempts, 55% of 18 calls, 800 ms, and what happens while the circuit is open |
+| `DeadLettersTest` | Dead letters inspected and sent back, without losing any |
+| `ReferenceCopySyncTest` | A new instance takes over its peers' copies of aircraft, airports and routes |
+| `KeycloakSecurityTest`, `MutualTlsTest` | Signature, issuer, audience, expiry and role of a token on each endpoint; `/internal/**` needs the certificate of this service besides the token, and that of another service is refused |
+| `KubernetesProbesTest` | With the broker down: the instance is not ready but alive, and its peers still use it |
+| `EstimatedDepartureTest`, `FlightOperationViewTest`, `DeprecatedApiFilterTest` | API v3 (variant A0), and the `Deprecation` and `Sunset` headers of v2 |
+| `contracts/AirportsRoutesPactTest`, `contracts/SfoT3ReplyPactTest` | Write the two consumer contracts ([pacts/](../pacts/README.md)) |
+
+## The whole system on Kubernetes (Assignment 3)
+
+The job *Whole system on k3s* of the pipeline (`.github/workflows/ci.yml`) deploys the three services from nothing and
+runs the steps below. Each one also runs by hand after `./k8s/deploy.sh`, and writes what it saw to `evidence/`.
+
+| Step | What it shows |
+|---|---|
+| `postman/assignment3.postman_collection.json` (Newman, [command](running.md#kubernetes-auto-scaling)) | **01** tokens and roles, **02** saga that succeeds, **03** T3 refuses and T2 and T1 are compensated, **04** rule R2 refuses in T2, **05** scheduled and estimated departure (A0) |
+| `python3 k8s/saga_demo.py concurrent` | Two sagas never get the same aircraft at the same time ([saga.md](saga.md)) |
+| `python3 k8s/saga_demo.py duplicate` | Every message of a saga published twice changes nothing |
+| `python3 k8s/slo.py` | The service levels under load ([slo.md](slo.md)) |
+| `python3 k8s/experiments.py participant`, `airports` | The two failure experiments ([resilience.md](resilience.md#failure-experiments)) |
+| `./k8s/canary-demo.sh` | A good version is promoted, a faulty one is rolled back |
+
+The other two services are taken from their repositories (`AIRCRAFT_REF`, `AIRPORTS_REF`). The runner has little CPU, and its
+speed varies: one run missed the service levels of the load test ([slo.md](slo.md#verification-under-load)).
+
 ## Postman (PL3 p.17)
 
-Files in `postman/`:
+The collection of Assignments 1 and 2, for this service alone or with Docker Compose. Files in `postman/`:
 `flight-operations.postman_collection.json` (143 requests with test scripts) and two environments (one URL per
 instance): `local.postman_environment.json` (HTTP) and `local-https.postman_environment.json` (HTTPS). Import all three.
 

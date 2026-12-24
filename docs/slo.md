@@ -51,4 +51,11 @@ Result of 2026-12-24 ([pipeline run](https://github.com/ImJay1527/flight-operati
 | Aircraft & Maintenance | 100% | 47 ms | |
 | Airports & Routes | 100% | 50 ms | |
 
-One minute under load does not prove 30 days of 99.5%: it shows that the system meets the levels at this rate.
+**One run did not meet them** ([same day, 05:40 UTC](https://github.com/ImJay1527/flight-operations-service/actions/runs/51518566214/attempts/1)):
+availability stayed at 100%, but the p95 was 2.5 s, 0.6 s and 1.5 s, and only 17% of the sagas ended within 5 s. The most
+likely cause is a slower runner: building the images, before our system starts, took 109 s instead of 73 to 79 s, and under
+load the probes of RabbitMQ and MongoDB timed out too. The same commit met every SLO when the job was repeated (p95 117, 80
+and 103 ms). The limits were not changed.
+
+One minute under load does not prove 30 days of 99.5%. It shows that the system meets the levels at this rate if it has
+the CPU it needs; the whole system on one small machine has little to spare.
