@@ -63,14 +63,15 @@ Requirements: Java 21, Docker Desktop, Git Bash on Windows. Without typing comma
 (Windows) or run `python3 launcher.py` ([control panel](docs/running.md#control-panel-no-commands-needed)).
 
 ```bash
+./scripts/generate-dev-secrets.sh        # once: random passwords and keys (.env, git-ignored)
 ./scripts/generate-dev-certs.sh          # once: development CA and certificates (certs/, git-ignored)
 ./scripts/run-local.sh --tls --stub      # 3 instances with their databases and the broker; prints READY FOR TESTS
 docker compose up --build                # or: the whole system, 3 instances per service (the 3 repositories side by side)
 ./k8s/deploy.sh --stub                   # or: Kubernetes (Docker Desktop) with auto-scaling
 ```
 
-Then sign in with `POST /api/auth/login` and `{"username":"atcc","password":"atcc123"}` (also `operator/operator123`,
-`admin/admin123`), open the dashboard at `/dashboard`, or run the Postman collection in `postman/`. Every run mode,
+Then sign in with `POST /api/auth/login` as `atcc`, `operator` or `admin` (password: `DEMO_USER_PASSWORD` in
+`.env`), open the dashboard at `/dashboard`, or run the Postman collection in `postman/`. Every run mode,
 port and profile: [docs/running.md](docs/running.md). API reference: Swagger UI at `/swagger-ui.html` (OpenAPI document at
 `/v3/api-docs`), on every instance.
 

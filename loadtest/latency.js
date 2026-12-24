@@ -25,7 +25,7 @@ export const options = {
 };
 
 function login() {
-    const res = http.post(`${I1}/api/auth/login`, JSON.stringify({ username: 'admin', password: 'admin123' }),
+    const res = http.post(`${I1}/api/auth/login`, JSON.stringify({ username: 'admin', password: __ENV.DEMO_USER_PASSWORD }),
         { headers: { 'Content-Type': 'application/json' } });
     return res.json('token');
 }

@@ -17,6 +17,8 @@
 # cloned next to this one (../aircraft-maintenance-service, ../airports-routes-service).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ -f .env ]] || { echo "No .env: run ./scripts/generate-dev-secrets.sh first."; exit 1; }
+set -a; . ./.env; set +a
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows: don't rewrite /paths in arguments
 
 NS=aisafe
@@ -71,21 +73,22 @@ fi
 apply() { kubectl apply -f - >/dev/null; }
 kubectl create namespace "$NS" --dry-run=client -o yaml | apply
 
-# Secrets are kept out of the manifests (and out of git); same defaults as docker-compose.yml, override with env vars.
+# Secrets are kept out of the manifests and out of Git: .env, the same file docker-compose reads.
 kubectl -n "$NS" create secret generic flightops-certs \
   --from-file=certs/flightops.p12 --from-file=certs/truststore.p12 --dry-run=client -o yaml | apply
 kubectl -n "$NS" create secret generic flightops-secrets \
-  --from-literal=JWT_SECRET="${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}" \
-  --from-literal=DB_PASSWORD="${DB_PASSWORD:-flightops}" \
-  --from-literal=READ_DB_PASSWORD="${READ_DB_PASSWORD:-flightops}" \
-  --from-literal=SSL_PASSWORD="${SSL_PASSWORD:-changeit}" \
-  --from-literal=DATA_ENCRYPTION_KEY="${DATA_ENCRYPTION_KEY:-9BvH3kXoOq3m1o9mJmPFjB6m4cO1kz3Hqk2iY7G1M8o=}" \
+  --from-literal=JWT_SECRET="$JWT_SECRET" \
+  --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+  --from-literal=READ_DB_PASSWORD="$READ_DB_PASSWORD" \
+  --from-literal=SSL_PASSWORD="$SSL_PASSWORD" \
+  --from-literal=DATA_ENCRYPTION_KEY="$DATA_ENCRYPTION_KEY" \
+  --from-literal=DEMO_USER_PASSWORD="$DEMO_USER_PASSWORD" \
   --dry-run=client -o yaml | apply
 kubectl -n "$NS" create secret generic rabbitmq-certs   --from-file=certs/ca.crt --from-file=certs/rabbitmq.crt --from-file=certs/rabbitmq.key --dry-run=client -o yaml | apply
 kubectl -n "$NS" create configmap rabbitmq-config --from-file=rabbitmq/tls.conf --dry-run=client -o yaml | apply
 kubectl -n "$NS" create secret generic rabbitmq-secrets \
-  --from-literal=RABBITMQ_USER="${RABBITMQ_USER:-guest}" \
-  --from-literal=RABBITMQ_PASSWORD="${RABBITMQ_PASSWORD:-guest}" \
+  --from-literal=RABBITMQ_USER="$RABBITMQ_USER" \
+  --from-literal=RABBITMQ_PASSWORD="$RABBITMQ_PASSWORD" \
   --dry-run=client -o yaml | apply
 
 peer_urls() { local u=""; for ((i = 0; i < OTHERS; i++)); do u+="${u:+,}http://$1-$i.$1-peers:$2"; done; echo "$u"; }

@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 WINDOWS = os.name == 'nt'
 LOCAL_PORTS = (8083, 8093, 8103)
 QUERY_PORT = 8113                       # first query instance (CQRS with separate processes)
-RABBITMQ_UI = 'http://localhost:15672'  # management UI of the broker (guest / guest in development)
+RABBITMQ_UI = 'http://localhost:15672'  # management UI of the broker (user and password: .env)
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')   # terminal colour codes
 NEWMAN_ASSERTIONS = re.compile(r'assertions\D+(\d+)\D+(\d+)')   # summary line: executed, failed
 
@@ -42,6 +42,15 @@ def find_bash():
 
 
 BASH = find_bash()
+
+
+def secret(name):
+    """A value from .env (written by scripts/generate-dev-secrets.sh), or an empty string."""
+    try:
+        with open(os.path.join(ROOT, '.env'), encoding='utf-8') as env:
+            return next((line.split('=', 1)[1].strip() for line in env if line.startswith(name + '=')), '')
+    except OSError:
+        return ''
 
 
 def answers(url, timeout=1.5):
@@ -161,11 +170,11 @@ class Launcher:
 
         see = self.section(inner, '2. See and test')
         self.action(see, 'Open the dashboard',
-                    'Opens the live dashboard of whatever is running (sign in as admin / admin123).',
+                    'Opens the live dashboard of whatever is running (sign in as admin, password DEMO_USER_PASSWORD in .env).',
                     None, handler=self.open_dashboard)
         self.action(see, 'Open the RabbitMQ management UI',
                     'The broker: exchange aisafe.events, one queue per instance of every service, consumers, '
-                    'messages and the dead-letter queues (sign in as guest / guest).',
+                    'messages and the dead-letter queues (user and password: RABBITMQ_USER and RABBITMQ_PASSWORD in .env).',
                     None, handler=self.open_rabbitmq)
         self.action(see, 'Run the Postman tests',
                     'Runs the whole Postman collection against instances 1-3 on 8083 / 8093 / 8103 (local or Docker '
@@ -272,7 +281,9 @@ class Launcher:
             args += ['-e', 'postman/local-https.postman_environment.json', '--ssl-extra-ca-certs', 'certs/ca.crt']
         else:
             args += ['-e', 'postman/local.postman_environment.json']
-        return args
+        return args + ['--env-var', 'demoPassword=' + secret('DEMO_USER_PASSWORD'),
+                       '--env-var', 'rabbitmqUser=' + secret('RABBITMQ_USER'),
+                       '--env-var', 'rabbitmqPassword=' + secret('RABBITMQ_PASSWORD')]
 
     def cmd_unit_tests(self):
         return [os.path.join(ROOT, 'mvnw.cmd' if WINDOWS else 'mvnw'), '-B', 'test']
@@ -280,6 +291,7 @@ class Launcher:
     def cmd_load(self):
         mount = os.path.join(ROOT, 'loadtest') + ':/scripts'
         return ['docker', 'run', '--rm', '-v', mount, '-e', 'TARGETS=https://host.docker.internal:9443',
+                '-e', 'DEMO_USER_PASSWORD=' + secret('DEMO_USER_PASSWORD'),
                 '-e', 'VUS=30', '-e', 'DURATION=120s', 'grafana/k6:latest', 'run', '--quiet', '/scripts/flightops.js']
 
     # ------------------------------------------------------------------ running
@@ -293,7 +305,7 @@ class Launcher:
             return
         if confirm and not messagebox.askyesno('Are you sure?', 'This deletes data. Continue?'):
             return
-        shown = ' '.join('"Git Bash"' if a == BASH else a for a in args)
+        shown = ' '.join('"Git Bash"' if a == BASH else re.sub(r'(?i)(password=).+', r'\1***', a) for a in args)
         self.say(f'\n$ {shown}\n', 'command')
         try:
             process = subprocess.Popen(
@@ -383,7 +395,7 @@ class Launcher:
                       ('https://localhost:8083', 'local instances (HTTPS)'), ('http://localhost:8083', 'local instances')]
         for base, what in candidates:
             if answers(base + '/actuator/health'):
-                self.say(f'\nOpening the dashboard of the {what}: {base}/dashboard (sign in as admin / admin123)\n',
+                self.say(f'\nOpening the dashboard of the {what}: {base}/dashboard (sign in as admin, password DEMO_USER_PASSWORD in .env)\n',
                          'command')
                 webbrowser.open(base + '/dashboard')
                 return
@@ -391,7 +403,7 @@ class Launcher:
 
     def open_rabbitmq(self):
         if answers(RABBITMQ_UI):
-            self.say(f'\nOpening the RabbitMQ management UI: {RABBITMQ_UI} (sign in as guest / guest)\n', 'command')
+            self.say(f'\nOpening the RabbitMQ management UI: {RABBITMQ_UI} (user and password: .env)\n', 'command')
             webbrowser.open(RABBITMQ_UI)
         else:
             messagebox.showinfo('Broker not running', 'Start the system first (section 1): the broker runs with the '

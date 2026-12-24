@@ -36,12 +36,11 @@ The trade-offs accepted on purpose and what would remove each of them. They foll
   joins or leaves, instances may disagree on an aircraft's owner (an overlap is then reported as above).
 * **Docker Compose / scripts** use a fixed list of instances: adding one needs a configuration change and restarts
   (Kubernetes discovers instances by DNS instead).
-* **Development defaults.** The JWT key, database password and encryption key have defaults in the configuration for
-  local runs; a real deployment must override them (Kubernetes takes them from Secrets). Encryption keys can be
-  versioned, but re-encrypting old data with a new key is not implemented.
+* **No key rotation.** Encryption keys can be versioned, but re-encrypting old data with a new key is not
+  implemented. The keys used until Assignment 2 are still in the Git history: they must not be used again.
 * **Events are not signed, and the services share one broker user.** The broker connection is authenticated and
-  encrypted, but a message carries no signature, and the development default is `guest` / `guest` for every
-  service (Kubernetes: one user from a Secret). Anyone with those credentials could publish a forged event. One
+  encrypted, but a message carries no signature, and every service uses the same
+  user. Anyone with those credentials could publish a forged event. One
   broker user per service, allowed to publish only its own routing keys, would remove it
   ([security.md](security.md#not-covered)).
 * **Measured on one laptop.** Latencies and throughput have no real network between the instances; they show

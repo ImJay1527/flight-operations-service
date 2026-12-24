@@ -134,6 +134,8 @@ spec:
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: JWT_SECRET } }
             - name: DATA_ENCRYPTION_KEY
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: DATA_ENCRYPTION_KEY } }
+            - name: DEMO_USER_PASSWORD
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: DEMO_USER_PASSWORD } }
             # heap = 75 % of the memory limit; DNS answers cached 5 s (1 s for "not found"), so pods that the
             # auto-scaler adds or removes are noticed quickly
             - name: JAVA_TOOL_OPTIONS

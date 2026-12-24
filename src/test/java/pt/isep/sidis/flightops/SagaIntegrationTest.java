@@ -91,7 +91,7 @@ class SagaIntegrationTest {
         instance1 = instance("instance1", port1, cluster);
         instance2 = instance("instance2", port2, cluster);
         Map<?, ?> login = http.post().uri(url1 + "/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("username", "atcc", "password", "atcc123")).retrieve().body(Map.class);
+                .body(Map.of("username", "atcc", "password", TestSecrets.demoUserPassword())).retrieve().body(Map.class);
         token = (String) login.get("token");
     }
 

@@ -30,6 +30,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# passwords and keys; docker compose reads the same file
+[[ -f .env ]] || { echo "No .env: run ./scripts/generate-dev-secrets.sh first."; exit 1; }
+set -a; . ./.env; set +a
+
 N=3
 QUERIES=0
 SCHEME=http

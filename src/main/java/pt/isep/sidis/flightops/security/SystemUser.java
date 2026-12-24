@@ -33,4 +33,9 @@ public class SystemUser {
         this.passwordHash = passwordHash;
         this.roles = roles;
     }
+
+    public void changePasswordHash(String passwordHash) {
+        if (passwordHash == null || passwordHash.isBlank()) throw new IllegalArgumentException("Password hash cannot be blank.");
+        this.passwordHash = passwordHash;
+    }
 }

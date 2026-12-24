@@ -27,7 +27,7 @@ class SecurityIntegrationTest {
     @Test
     void loginReturnsToken() throws Exception {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"atcc\",\"password\":\"atcc123\"}"))
+                        .content("{\"username\":\"atcc\",\"password\":\"" + TestSecrets.demoUserPassword() + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isNotEmpty());
     }

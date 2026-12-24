@@ -48,5 +48,5 @@ What a real deployment would add, also listed in [limitations.md](limitations.md
   connection is encrypted; the message itself carries no signature. Anyone holding the broker's credentials could
   publish a forged event (for example an `aircraft.status.changed`). Per-service broker users with publish rights
   limited to their own routing keys, or a signature on each message, would close this.
-* **One broker user for all services.** The development default is RabbitMQ's `guest` / `guest` (Docker Compose);
-  Kubernetes takes the user and password from a Secret, but it is still one user shared by every service.
+* **One broker user for all services.** Its user and password come from `.env` (Docker Compose) or a Secret
+  (Kubernetes), but it is one user shared by every service.

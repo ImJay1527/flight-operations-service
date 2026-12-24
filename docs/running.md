@@ -24,7 +24,11 @@ what is running.
 
 ```bash
 # one standalone instance, plain HTTP, H2 in memory (port 8083) - handy while developing
+set -a; . ./.env; set +a
 ./mvnw spring-boot:run
+
+# passwords and keys (once; written to .env, which is git-ignored: nothing starts without it)
+./scripts/generate-dev-secrets.sh
 
 # certificates for HTTPS (once; output in certs/, which is git-ignored)
 ./scripts/generate-dev-certs.sh
@@ -82,7 +86,12 @@ Swagger UI: https://localhost:8083/swagger-ui.html
 To trust the dev CA: import `certs/ca.crt` into Postman (Settings → Certificates → CA certificates) or use
 `curl --cacert certs/ca.crt` (on Windows also add `--ssl-no-revoke`, because a dev CA has no revocation list).
 
-Login: `POST /api/auth/login` with `{"username":"atcc","password":"atcc123"}` (also `operator/operator123`, `admin/admin123`).
+Login: `POST /api/auth/login` with the user `atcc`, `operator` or `admin` and the password `DEMO_USER_PASSWORD` of `.env`.
+
+**Where the secrets are.** No password, key or certificate is in the repository. `scripts/generate-dev-secrets.sh` writes
+random ones to `.env`, once; Docker Compose, `run-local.sh`, VS Code and `k8s/deploy.sh` (which creates the Kubernetes
+Secrets) read that file, and the tests make their own in every run. Databases and certificates created earlier with other
+passwords stop working with a new `.env`: give the old values to the script (`DB_PASSWORD=... SSL_PASSWORD=...`).
 
 ## Spring profiles
 
@@ -104,6 +113,7 @@ Each run mode above is a combination of Spring profiles; the scripts choose them
 `k8s/` runs the system on the Kubernetes of Docker Desktop (Settings → Kubernetes → Create cluster, **kubeadm**):
 
 ```bash
+./scripts/generate-dev-secrets.sh # once
 ./scripts/generate-dev-certs.sh   # once (keeps an existing CA; adds the pod names to the certificates)
 ./k8s/deploy.sh --stub            # only Flight Operations (stub data); without --stub also the other two services
 OTHER_INSTANCES=1 ./k8s/deploy.sh # all 3 services, 1 pod of each of the other two (less memory)

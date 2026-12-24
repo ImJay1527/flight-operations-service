@@ -83,7 +83,7 @@ Each instance also has **its own MongoDB**, the read model of CQRS (see [CQRS](a
 
 One RabbitMQ for the whole system (see [Messaging](architecture.md#messaging-assignment-2)): container `rabbitmq`, AMQPS (TLS 1.3)
 on 5671 when the dev certificates exist (`rabbitmq/tls.conf`), plain AMQP on 5672 for the services without TLS,
-management UI on http://localhost:15672 (`guest` / `guest`; `RABBITMQ_USER` / `RABBITMQ_PASSWORD` override them),
+management UI on http://localhost:15672 (`RABBITMQ_USER` / `RABBITMQ_PASSWORD` in `.env`),
 data in the Docker volume `rabbitmq-data`. Started with the databases (`docker compose up`, `./scripts/run-local.sh`).
 Each instance's events wait in its table `event_outbox` until the broker confirms them. With the `tls` profile the
 instances connect on 5671 (AMQPS); without it (`run-local.sh` without `--tls`) on 5672. RabbitMQ's UI shows it per

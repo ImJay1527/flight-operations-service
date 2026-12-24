@@ -131,6 +131,12 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- TestSecrets: random secrets before the first test -->
+            <groupId>org.junit.platform</groupId>
+            <artifactId>junit-platform-launcher</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>

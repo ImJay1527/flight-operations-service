@@ -14,11 +14,14 @@
 # Each certificate is valid for localhost, 127.0.0.1, the docker-compose hostnames <svc>, <svc>-1 .. <svc>-3
 # (the load balancer verifies the instances under the name "flightops") and the Kubernetes pod names
 # <svc>-0.<svc>-peers .. <svc>-9.<svc>-peers (k8s/).
-# Usage: ./scripts/generate-dev-certs.sh            (password defaults to "changeit", override with SSL_PASSWORD)
+# Usage: ./scripts/generate-dev-certs.sh            (password: SSL_PASSWORD, from the environment or .env)
 set -euo pipefail
 
 OUT="$(cd "$(dirname "$0")/.." && pwd)/certs"
-PASS="${SSL_PASSWORD:-changeit}"
+if [[ -z "${SSL_PASSWORD:-}" && -f "$OUT/../.env" ]]; then
+  SSL_PASSWORD="$(sed -n 's/^SSL_PASSWORD=//p' "$OUT/../.env")"
+fi
+PASS="${SSL_PASSWORD:?run ./scripts/generate-dev-secrets.sh first}"
 SERVICES=(flightops aircraft airports flightops-lb rabbitmq)
 
 mkdir -p "$OUT"
