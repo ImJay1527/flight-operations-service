@@ -198,11 +198,11 @@ def airports():
         half = False
         while time.time() - stopped < outage:
             observe('down')
-            if not half and time.time() - stopped > outage * 0.8:
+            if not half and time.time() - stopped > outage - 6:   # the alert needs 1 minute of open circuit
                 half = True
                 event(f'circuit breaker in Prometheus: {breaker()}')
-                firing = {r['metric']['alertname'] for r in prometheus('ALERTS{alertstate="firing"}')}
-                event(f'alerts firing: {", ".join(sorted(firing)) or "none"}')
+                alerts = {f"{r['metric']['alertname']} {r['metric']['alertstate']}" for r in prometheus('ALERTS')}
+                event(f'alerts: {", ".join(sorted(alerts)) or "none"}')
             time.sleep(2)
     finally:
         kubectl('scale', f'deployment/{deployment}', '--replicas=2')
