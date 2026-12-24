@@ -46,8 +46,8 @@ T2 in `airports-routes-service`.
 | Requirement | What was done | Evidence |
 |---|---|---|
 | **SFO saga** (WP1 a) | Orchestrator with persistent state. T1 and T2 compensable, T3 pivot, T4 retriable; compensations in reverse order; a cancelled flight releases its slot and aircraft | Postman A3 **02** to **04**; `SagaIntegrationTest`, `SfoOrchestratorTest`; [sequences and states](docs/c4-model.md#the-sfo-saga-succeeds) |
-| **Countermeasures** for the lack of isolation | Semantic lock (`PENDING` already holds the aircraft), version of the saga (optimistic locking), re-reading in T3 | `ConcurrentBookingTest`, `SfoOrchestratorTest` |
-| **Idempotency** (WP1 d) | A reply counts only if its `eventId` is the one waited for; commands are repeated with the same `eventId` | `SagaIntegrationTest` (every reply is sent twice) |
+| **Countermeasures** for the lack of isolation | Semantic lock (`PENDING` already holds the aircraft), version of the saga (optimistic locking), re-reading in T3 | [saga.md](docs/saga.md); `k8s/saga_demo.py concurrent`; `ConcurrentBookingTest`, `SfoOrchestratorTest` |
+| **Idempotency** (WP1 d) | A reply counts only if its `eventId` is the one waited for; commands are repeated with the same `eventId` | [saga.md](docs/saga.md#idempotency); `k8s/saga_demo.py duplicate`; `SagaIntegrationTest` (every reply is sent twice) |
 | **Observability** (WP2) | JSON logs with trace and saga id, saga metrics, one trace per saga over HTTP and AMQP, readiness with database and broker | Profile `json-logs`; `SagaTracingTest`, `KubernetesProbesTest` |
 | **Resilience** (WP3) | Resilience4j with the group's values: 4 attempts, 55% over 18 calls, 800 ms; stale data marked on queries, new sagas refused with `503`; dead letters inspected and reprocessed | [Resilience table](docs/resilience.md); `AirportsRoutesGuardTest`, `DeadLettersTest`; `k8s/experiments.py` |
 | **Security** (WP4) | Keycloak tokens validated locally, Client Credentials between services, mutual TLS on `/internal`, no secret in the repository | [Access matrix](docs/security.md); `KeycloakSecurityTest`, `MutualTlsTest`; Postman A3 **01** |

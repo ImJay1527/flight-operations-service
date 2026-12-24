@@ -124,6 +124,7 @@ k3d cluster create aisafe -p "443:443@loadbalancer"
 OBSERVABILITY=no ./k8s/deploy.sh  # without Prometheus, Grafana, Loki and Jaeger
 QUERY_INSTANCES=2 ./k8s/deploy.sh # plus 2 query pods (CQRS with separate processes)
 ./k8s/canary-demo.sh              # canary deployment: a good version, and a faulty one that is rolled back
+python3 k8s/saga_demo.py duplicate  # or concurrent: the two properties of the saga (docs/saga.md)
 ./k8s/deploy.sh --down            # remove everything (also the databases)
 ```
 

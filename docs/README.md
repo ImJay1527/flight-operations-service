@@ -1,18 +1,19 @@
 # Documentation guide
 
 This guide is the entry point to the documentation of the **Flight Operations** service of the AISafe Flight
-Management System (SIDIS 2026/27, Assignments 1 and 2). It lists what each document covers, suggests a reading
+Management System (SIDIS 2026/27, Assignments 1 to 3). It lists what each document covers, suggests a reading
 order for each kind of reader, and points to where each design question is answered.
 
 ## Document map
 
 | Document | Content | Primary reader |
 |---|---|---|
-| [README](../README.md) | Overview, Assignment 2 requirements with their evidence, quick start | everyone |
+| [README](../README.md) | Overview, requirements of Assignments 2 and 3 with their evidence, quick start | everyone |
 | [architecture.md](architecture.md) | Mechanisms, guarantees, failure behaviour, performance measurements, alternatives | reviewers, developers |
 | [decisions/](decisions/README.md) | Architecture decision records: context, decision, alternatives, consequences | reviewers |
 | [c4-model.md](c4-model.md) | C4 levels 1-4, logical and development views, scenarios, deployment (4+1) | reviewers, developers |
-| [service-contracts.md](service-contracts.md) | REST endpoints and AMQP events shared by the three services | the other teams |
+| [saga.md](saga.md) | The SFO saga: countermeasures for the lack of isolation, idempotency, and how both are shown | reviewers, developers |
+| [service-contracts.md](service-contracts.md) | REST endpoints and AMQP events shared by the three services | the other members of the group |
 | [running.md](running.md) | Local runs, Docker Compose, Kubernetes, Spring profiles | operators, developers |
 | [testing.md](testing.md) | JUnit and integration tests, Postman collection, request tracing | reviewers, developers |
 | [operations.md](operations.md) | Dashboard, logs, metrics, dead letters, databases, message broker | operators |
@@ -62,6 +63,7 @@ area in [testing.md](testing.md#automated-tests-junit).
 | What about duplicates and failed messages? | Idempotent consumers (newest revision wins); 3 attempts, then a dead-letter queue | [ADR 0013](decisions/0013-at-least-once-idempotent-consumers.md) |
 | What if the broker is down? | Commands and queries continue; events wait in the outbox; the sync keeps read models current | [Messaging failures](architecture.md#messaging-failures), diagram 11 |
 | What if another service is down? | Bookings use the local copies of aircraft, routes and airports | [ADR 0014](decisions/0014-local-copies-of-other-services-data.md) |
+| Can two sagas get the same aircraft? | No: `PENDING` is a semantic lock, and T3 reads the aircraft again before reserving it | [saga.md](saga.md#lack-of-isolation-the-countermeasures) |
 | How does it scale? | Kubernetes auto-scaler (2-4 instances) with DNS discovery; optional query instances scale reads alone | [ADR 0008](decisions/0008-kubernetes-statefulset-and-discovery.md), [ADR 0015](decisions/0015-query-instances.md), [Horizontal scaling](architecture.md#horizontal-scaling) |
 | How fast is it? | Local and forwarded latency, availability during a failure, 2 vs 3 instances, measured with k6 | [Performance](architecture.md#performance-pl3-p21) |
 | Which communication patterns are used, and why? | REST for clients; forwarding and scatter-gather between instances; outbox push for replicas; publish/subscribe (AMQP) for events | [Communication patterns](architecture.md#communication-patterns) |
