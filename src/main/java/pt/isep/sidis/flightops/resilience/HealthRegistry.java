@@ -36,9 +36,14 @@ public class HealthRegistry {
         this.metrics = metrics;
     }
 
-    public synchronized EndpointHealth register(String group, String url) {
+    public EndpointHealth register(String group, String url) {
+        return register(group, url, "/actuator/health");
+    }
+
+    /** @param healthPath what the active health check asks ({@link HealthChecker}) */
+    public synchronized EndpointHealth register(String group, String url, String healthPath) {
         return endpoints.computeIfAbsent(url, u -> {
-            EndpointHealth health = new EndpointHealth(group, u, failureThreshold, openDuration, maxOpenDuration, clock);
+            EndpointHealth health = new EndpointHealth(group, u, healthPath, failureThreshold, openDuration, maxOpenDuration, clock);
             health.onReachable(() -> reachableListeners.forEach(listener -> listener.accept(health)));
             metrics.registerHealthGauge(group, u, () -> health.snapshot().healthy());
             return health;

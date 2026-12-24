@@ -33,7 +33,7 @@ public class HealthChecker {
 
     void check(EndpointHealth endpoint) {
         try {
-            restClient.get().uri(endpoint.url() + "/actuator/health").retrieve().toBodilessEntity();
+            restClient.get().uri(endpoint.url() + endpoint.healthPath()).retrieve().toBodilessEntity();
             endpoint.recordSuccess();
         } catch (Exception e) {
             endpoint.recordFailure("health check failed: " + e.getMessage());

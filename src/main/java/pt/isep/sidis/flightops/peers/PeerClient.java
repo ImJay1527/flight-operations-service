@@ -95,7 +95,7 @@ public class PeerClient {
 
     private Peer peerFor(Cluster.Member member) {
         return peersByName.computeIfAbsent(member.name(), name -> new Peer(name,
-                registry.register(PEER_GROUP, member.url()),
+                registry.register(PEER_GROUP, member.url(), "/actuator/health/serving"),
                 builder.clone().baseUrl(member.url()).requestFactory(reads)
                         .requestInterceptor(RequestIdPropagation.INSTANCE).build(),
                 builder.clone().baseUrl(member.url()).requestFactory(writes)

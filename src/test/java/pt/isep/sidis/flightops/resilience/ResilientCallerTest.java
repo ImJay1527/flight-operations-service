@@ -24,7 +24,7 @@ class ResilientCallerTest {
 
     @BeforeEach
     void setUp() {
-        peer = new EndpointHealth("peer", "http://peer", 3, Duration.ofSeconds(10), Duration.ofSeconds(60), Clock.systemUTC());
+        peer = new EndpointHealth("peer", "http://peer", "/actuator/health", 3, Duration.ofSeconds(10), Duration.ofSeconds(60), Clock.systemUTC());
         caller = new ResilientCaller(3, 1, 2.0, new FlightOpsMetrics(new SimpleMeterRegistry()));   // 1 ms backoff: fast test
         calls = new AtomicInteger();
     }

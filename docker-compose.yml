@@ -150,6 +150,7 @@ services:
     depends_on:
       flightops-db-1: { condition: service_healthy }
       flightops-read-db-1: { condition: service_healthy }
+      flightops-saga-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
     volumes: ["./certs:/certs:ro"]
     ports: ["8083:8083"]
@@ -158,6 +159,9 @@ services:
       SPRING_PROFILES_ACTIVE: instance1,tls,postgres,cqrs,amqp
       PORT: 8083                       # inside the container; host port above is unique per instance
       DB_URL: jdbc:postgresql://flightops-db-1:5432/flightops
+      SAGA_DB_URL: jdbc:postgresql://flightops-saga-db:5432/flightops   # the saga store, shared by the 3 instances
+      SAGA_DB_USER: flightops
+      SAGA_DB_PASSWORD: ${DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}
       MONGO_URI: mongodb://flightops:${READ_DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}@flightops-read-db-1:27017/flightops_read?authSource=admin
       DB_PASSWORD: ${DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}
       SSL_KEYSTORE: file:/certs/flightops.p12
@@ -171,6 +175,7 @@ services:
     depends_on:
       flightops-db-2: { condition: service_healthy }
       flightops-read-db-2: { condition: service_healthy }
+      flightops-saga-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
     volumes: ["./certs:/certs:ro"]
     ports: ["8093:8083"]
@@ -179,6 +184,9 @@ services:
       SPRING_PROFILES_ACTIVE: instance2,tls,postgres,cqrs,amqp
       PORT: 8083                       # inside the container; host port above is unique per instance
       DB_URL: jdbc:postgresql://flightops-db-2:5432/flightops
+      SAGA_DB_URL: jdbc:postgresql://flightops-saga-db:5432/flightops   # the saga store, shared by the 3 instances
+      SAGA_DB_USER: flightops
+      SAGA_DB_PASSWORD: ${DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}
       MONGO_URI: mongodb://flightops:${READ_DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}@flightops-read-db-2:27017/flightops_read?authSource=admin
       DB_PASSWORD: ${DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}
       SSL_KEYSTORE: file:/certs/flightops.p12
@@ -192,6 +200,7 @@ services:
     depends_on:
       flightops-db-3: { condition: service_healthy }
       flightops-read-db-3: { condition: service_healthy }
+      flightops-saga-db: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
     volumes: ["./certs:/certs:ro"]
     ports: ["8103:8083"]
@@ -200,6 +209,9 @@ services:
       SPRING_PROFILES_ACTIVE: instance3,tls,postgres,cqrs,amqp
       PORT: 8083
       DB_URL: jdbc:postgresql://flightops-db-3:5432/flightops
+      SAGA_DB_URL: jdbc:postgresql://flightops-saga-db:5432/flightops   # the saga store, shared by the 3 instances
+      SAGA_DB_USER: flightops
+      SAGA_DB_PASSWORD: ${DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}
       MONGO_URI: mongodb://flightops:${READ_DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}@flightops-read-db-3:27017/flightops_read?authSource=admin
       DB_PASSWORD: ${DB_PASSWORD:?run ./scripts/generate-dev-secrets.sh}
       SSL_KEYSTORE: file:/certs/flightops.p12
@@ -253,6 +265,12 @@ services:
     <<: *flightops-db
     ports: ["5435:5432"]
     volumes: ["flightops-db-3-data:/var/lib/postgresql/data"]
+
+  # The state of the SFO sagas (Assignment 3): one database for all instances, so that another one can resume a saga
+  flightops-saga-db:
+    <<: *flightops-db
+    ports: ["5436:5432"]
+    volumes: ["flightops-saga-db-data:/var/lib/postgresql/data"]
 
   # CQRS read databases (MongoDB), one per instance; host ports = the ones in application-instance<N>.properties
   flightops-read-db-1:
@@ -433,6 +451,7 @@ volumes:
   flightops-db-1-data:
   flightops-db-2-data:
   flightops-db-3-data:
+  flightops-saga-db-data:
   flightops-read-db-1-data:
   flightops-read-db-2-data:
   flightops-read-db-3-data:
