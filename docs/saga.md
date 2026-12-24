@@ -45,6 +45,12 @@ Every message has an `eventId`. A command that is sent again keeps its `eventId`
 
 The participants answer again because the first reply may have been lost: that is why the command came twice.
 
+Repeated messages are harmless but not free. All the replicas read the commands to send from the same table, and at first
+each of them sent every command it found there. Under load this multiplied the work of the participants, their replies came
+late, and the late ones caused more repetitions: in a load test of 5 minutes there were 2.8 repeated replies per saga. A
+replica now locks the commands that it is sending, and the others skip them (`FOR UPDATE SKIP LOCKED`). If it stops before
+the broker confirms, the lock goes with it and another replica sends them.
+
 ## Shown on the deployed system
 
 `k8s/saga_demo.py` runs in the pipeline, after the deployment, and writes what it saw to `evidence/`. By hand:

@@ -62,7 +62,7 @@ class SagaIntegrationTest {
 
     /** Every command the participants handled: "flightNumber action". */
     private static final List<String> commands = new CopyOnWriteArrayList<>();
-    /** Two replicas may send the same command at once: like the real services, handled once and answered again. */
+    /** A command may arrive twice (at-least-once): like the real services, handled once and answered again. */
     private static final Set<String> handled = ConcurrentHashMap.newKeySet();
 
     /** The trace of every command: "flightNumber traceId". */

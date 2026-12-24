@@ -21,8 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Sends the saga commands waiting in the saga store ({@link SfoSaga#pendingPayload()}) to the broker, waits for the
  * broker's confirmation (persistent messages) and only then marks them sent. Runs right after a saga change and
- * every {@code relay-interval-ms}, on any replica. Two replicas may send the same command at once: the participants
- * drop the duplicate by its eventId.
+ * every {@code relay-interval-ms}, on any replica; a command being sent by one is skipped by the others. If a replica
+ * stops between the confirmation and the mark, the command is sent twice: the participants know its eventId.
  */
 public class SagaCommandRelay {
 
@@ -65,29 +65,26 @@ public class SagaCommandRelay {
     }
 
     void sendPending() {
-        List<SfoSaga> batch = store.unsent(50);
-        if (batch.isEmpty()) {
-            return;
-        }
+        int sent;
         try {
-            rabbit.invoke(channel -> {
-                for (SfoSaga saga : batch) {
-                    channel.send(exchange, saga.pendingRoutingKey(), message(saga));
-                }
-                channel.waitForConfirmsOrDie(confirmTimeoutMs);
-                return null;
-            });
+            sent = store.sendUnsent(50, this::send);
         } catch (AmqpException e) {
-            log.debug("Broker unavailable, {} saga command(s) wait: {}", batch.size(), e.getMessage());
+            log.debug("Broker unavailable, the saga commands wait: {}", e.getMessage());
             return;
         }
-        for (SfoSaga saga : batch) {
-            store.markSent(saga.sagaId(), saga.pendingEventId());
-            log.debug("Saga {}: {} sent ({})", saga.sagaId(), saga.pendingRoutingKey(), saga.pendingEventId());
-        }
-        if (batch.size() == 50) {
+        if (sent == 50) {
             wakeUp();
         }
+    }
+
+    private void send(List<SfoSaga> batch) {
+        rabbit.invoke(channel -> {
+            for (SfoSaga saga : batch) {
+                channel.send(exchange, saga.pendingRoutingKey(), message(saga));
+            }
+            channel.waitForConfirmsOrDie(confirmTimeoutMs);
+            return null;
+        });
     }
 
     private Message message(SfoSaga saga) {

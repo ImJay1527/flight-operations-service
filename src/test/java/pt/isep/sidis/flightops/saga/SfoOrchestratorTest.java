@@ -7,6 +7,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpTimeoutException;
 import pt.isep.sidis.flightops.clients.AircraftDirectory;
 import pt.isep.sidis.flightops.clients.AircraftInfo;
 import pt.isep.sidis.flightops.clients.RouteDirectory;
@@ -17,9 +18,15 @@ import pt.isep.sidis.flightops.services.ScheduleFlightCommand;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
@@ -113,6 +120,47 @@ class SfoOrchestratorTest {
         assertThat(count("sfo.saga.completed")).isEqualTo(1);
         assertThat(count("sfo.saga.compensated")).isEqualTo(1);
         assertThat(meters.get("sfo.saga.duration").tag("outcome", "completed").timer().count()).isEqualTo(1);
+    }
+
+    @Test
+    void aCommandBeingSentByOneReplicaIsSkippedByTheOthers() throws Exception {
+        SfoSaga saga = started();
+        CountDownLatch sending = new CountDownLatch(1);
+        CountDownLatch confirmed = new CountDownLatch(1);
+        try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+            Future<Integer> first = other.submit(() -> store.sendUnsent(50, batch -> {
+                sending.countDown();
+                await(confirmed);
+            }));
+            assertThat(sending.await(5, TimeUnit.SECONDS)).isTrue();
+
+            assertThat(store.sendUnsent(50, batch -> fail("sent twice"))).isZero();
+
+            confirmed.countDown();
+            assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo(1);
+        }
+        assertThat(reload(saga).pendingSent()).isTrue();
+        assertThat(store.sendUnsent(50, batch -> fail("sent again"))).isZero();
+    }
+
+    @Test
+    void aCommandTheBrokerDidNotConfirmStaysToBeSent() {
+        SfoSaga saga = started();
+
+        assertThatThrownBy(() -> store.sendUnsent(50, batch -> {
+            throw new AmqpTimeoutException("no confirmation");
+        })).isInstanceOf(AmqpTimeoutException.class);
+
+        assertThat(reload(saga).pendingSent()).isFalse();
+        assertThat(store.sendUnsent(50, batch -> assertThat(batch).hasSize(1))).isEqualTo(1);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test

@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The state of the SFO sagas, in ONE database shared by every replica of this service (not the database of each
@@ -123,10 +124,24 @@ public class SagaStore {
                 .findFirst();
     }
 
-    /** Commands waiting to be sent, oldest first. */
-    public List<SfoSaga> unsent(int limit) {
-        return jdbc.query("SELECT " + COLUMNS + " FROM sfo_saga WHERE pending_sent = FALSE ORDER BY updated_at "
-                + "FETCH FIRST " + limit + " ROWS ONLY", ROW);
+    /**
+     * Gives {@code send} the commands waiting to be sent, oldest first, and marks them as sent when it returns. Their
+     * rows are locked meanwhile and the other replicas skip them, so each command is sent by one replica only. If
+     * {@code send} fails, or this replica stops, they are free again and nothing is lost.
+     *
+     * @return how many commands were sent
+     */
+    public int sendUnsent(int limit, Consumer<List<SfoSaga>> send) {
+        Integer sent = transaction.execute(tx -> {
+            List<SfoSaga> batch = jdbc.query("SELECT " + COLUMNS + " FROM sfo_saga WHERE pending_sent = FALSE "
+                    + "ORDER BY updated_at FETCH FIRST " + limit + " ROWS ONLY FOR UPDATE SKIP LOCKED", ROW);
+            if (!batch.isEmpty()) {
+                send.accept(batch);
+                batch.forEach(saga -> markSent(saga.sagaId(), saga.pendingEventId()));
+            }
+            return batch.size();
+        });
+        return sent == null ? 0 : sent;
     }
 
     /** The broker confirmed the command; false if the saga has moved on meanwhile (nothing to mark). */
