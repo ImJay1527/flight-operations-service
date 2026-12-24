@@ -61,6 +61,14 @@ python3 k8s/saga_demo.py duplicate
   flight that is scheduled and then for its cancellation. The saga, the flight, the departure slot and the event stream
   are compared before and after.
 
+Result of 2026-12-24 ([pipeline run](https://github.com/ImJay1527/flight-operations-service/actions/runs/51509830753), k3s, the three real services), with saga and trace ids:
+
+| | Observed |
+|---|---|
+| [Concurrent, same hour](results/saga-concurrent.md) | In 3 of 3 rounds one saga started and ended `SCHEDULED`, and five requests got `409` |
+| [Concurrent, 34 minutes apart](results/saga-concurrent.md) | In 5 of 5 rounds one ended `SCHEDULED` and the other `REJECTED` by T3, with one reservation in the event store |
+| [Duplicated messages](results/saga-duplicate.md) | 9 messages published again. The participants repeated the same result, the orchestrator ignored the 8 extra replies, and nothing changed in the three services |
+
 Tests of the same properties: `ConcurrentBookingTest` (20 rounds of two bookings at once), `SfoOrchestratorTest` (two
 replicas, a repeated reply, a repeated cancellation) and `SagaIntegrationTest` (every reply is sent twice, with a real
 broker).
