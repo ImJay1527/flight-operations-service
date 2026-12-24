@@ -33,6 +33,8 @@ The calls go through Resilience4j (`resilience.AirportsRoutesGuard`): bulkhead (
   saga is refused with `503` and `Retry-After`, and no `PENDING` flight is created.
 - **Queries:** answered from the read model with `X-Data-Stale: airports-routes-service` and `X-Data-Stale-Since`.
   The service counts as unavailable when the circuit is open or no instance passes the health check of every 3 s.
+- **The circuit stays open** until, after the 10 s, a call tries again or the health checks pass. Resilience4j can also
+  move to half-open by itself, but then the circuit is never open for a whole minute and the alert never fires.
 
 ## Alternatives considered
 
