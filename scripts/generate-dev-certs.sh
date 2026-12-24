@@ -17,9 +17,10 @@
 # Usage: ./scripts/generate-dev-certs.sh            (password: SSL_PASSWORD, from the environment or .env)
 set -euo pipefail
 
-OUT="$(cd "$(dirname "$0")/.." && pwd)/certs"
-if [[ -z "${SSL_PASSWORD:-}" && -f "$OUT/../.env" ]]; then
-  SSL_PASSWORD="$(sed -n 's/^SSL_PASSWORD=//p' "$OUT/../.env")"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/certs"
+if [[ -z "${SSL_PASSWORD:-}" && -f "$ROOT/.env" ]]; then
+  SSL_PASSWORD="$(sed -n 's/^SSL_PASSWORD=//p' "$ROOT/.env")"
 fi
 PASS="${SSL_PASSWORD:?run ./scripts/generate-dev-secrets.sh first}"
 SERVICES=(flightops aircraft airports flightops-lb rabbitmq)
@@ -47,6 +48,9 @@ for svc in "${SERVICES[@]}"; do
   # Kubernetes (k8s/): pod i of the StatefulSet is <svc>-i.<svc>-peers (DNS of the headless Service), up to 10 pods
   K8S_SAN=""
   for i in $(seq 0 9); do K8S_SAN+=",dns:$svc-$i.$svc-peers"; done
+  # the names of the other two services' Kubernetes Services
+  [[ "$svc" == aircraft ]] && K8S_SAN+=",dns:aircraft-maintenance-service"
+  [[ "$svc" == airports ]] && K8S_SAN+=",dns:airports-routes-service"
   keytool -genkeypair -alias "$svc" -keyalg RSA -keysize 2048 -validity 825 \
     -dname "CN=$svc, O=ISEP SIDIS" \
     -keystore "$svc.p12" -storetype PKCS12 -storepass "$PASS"

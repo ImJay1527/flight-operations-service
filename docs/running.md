@@ -53,7 +53,7 @@ docker compose up --build flightops-lb
 # the same plus 2 query instances: the load balancer sends the queries (GET /api/**) to them
 docker compose --profile queries up --build flightops-lb flightops-query-1 flightops-query-2
 
-# Kubernetes (Docker Desktop) with auto-scaling between 3 and 5 instances: see "Kubernetes" below
+# Kubernetes (k3s) with auto-scaling between 2 and 4 instances: see "Kubernetes" below
 ./k8s/deploy.sh --stub
 
 # load test (k6 in Docker, 1 CPU per instance); results in loadtest/results/
@@ -111,31 +111,52 @@ Each run mode above is a combination of Spring profiles; the scripts choose them
 
 ## Kubernetes (auto-scaling)
 
-`k8s/` runs the system on the Kubernetes of Docker Desktop (Settings → Kubernetes → Create cluster, **kubeadm**):
+`k8s/` runs the system on **k3s**, from nothing, with one command:
 
 ```bash
-./scripts/generate-dev-secrets.sh # once
-./scripts/generate-dev-certs.sh   # once (keeps an existing CA; adds the pod names to the certificates)
-./k8s/deploy.sh --stub            # only Flight Operations (stub data); without --stub also the other two services
-OTHER_INSTANCES=1 ./k8s/deploy.sh # all 3 services, 1 pod of each of the other two (less memory)
-QUERY_INSTANCES=2 ./k8s/deploy.sh --stub   # plus 2 query pods (CQRS with separate processes), https://localhost:9444
-kubectl -n aisafe get pods,hpa -w # watch the instances and the auto-scaler
-./k8s/deploy.sh --down            # remove everything
+# once: the cluster. Linux or WSL (Docker is only needed to build the images):
+curl -sfL https://get.k3s.io | sh -
+# or, with Docker Desktop, k3s inside a container (https://k3d.io):
+k3d cluster create aisafe -p "443:443@loadbalancer"
+
+./k8s/deploy.sh                   # the whole system: the other two repositories must be next to this one
+./k8s/deploy.sh --stub            # only Flight Operations (stub data, local sign-in)
+OBSERVABILITY=no ./k8s/deploy.sh  # without Prometheus, Grafana, Loki and Jaeger
+QUERY_INSTANCES=2 ./k8s/deploy.sh # plus 2 query pods (CQRS with separate processes)
+./k8s/canary-demo.sh              # canary deployment: a good version, and a faulty one that is rolled back
+./k8s/deploy.sh --down            # remove everything (also the databases)
 ```
 
-Clients use https://localhost:9443 (a Kubernetes `LoadBalancer` Service: it only sends requests to pods whose
-readiness probe passes).
+`deploy.sh` makes the secrets (`.env`) and the certificates if they do not exist, builds the images, imports them and
+waits until every pod is ready. Below, `kubectl` is `sudo k3s kubectl` on k3s.
 
-**Windows / WSL:** Kubernetes 1.35+ needs cgroup v2. If Docker Desktop stays on "Starting Kubernetes" and its log
-(`%LOCALAPPDATA%\Docker\log\vm\init.log`) says `kubelet is configured to not run on a host using cgroup v1`, create
-`%USERPROFILE%\.wslconfig` with
+| Address (https://localhost) | Service |
+|---|---|
+| `/api/v2`, `/api/v3/flight-operations`, `/api/v3/sagas`, `/swagger-ui.html`, `/dashboard` | Flight Operations |
+| `/api/aircrafts`, `/api/v3/aircraft`, `/api/maintenance-*` | Aircraft & Maintenance |
+| `/api/airports`, `/api/flight-routes` | Airports & Routes |
+| `/realms/aisafe` | Keycloak: tokens (`planner.user`, `auditor.user`, ...; password `DEMO_USER_PASSWORD` of `.env`) |
 
-```ini
-[wsl2]
-kernelCommandLine = cgroup_no_v1=all
+The entry is Traefik, the ingress controller of k3s (`k8s/edge.yaml`): TLS 1.3 to the client and, with the AISafe CA,
+to the pods. Only pods whose readiness probe passes receive requests. `/internal/**` has no route.
+
+**Test the whole system** (the same as in the pipeline):
+
+```bash
+set -a; . ./.env; set +a
+npx newman@6 run postman/assignment3.postman_collection.json --ssl-extra-ca-certs certs/ca.crt \
+  --env-var "demoPassword=$DEMO_USER_PASSWORD"
 ```
 
-then quit Docker Desktop, run `wsl --shutdown`, and start it again (or update WSL: `wsl --update`).
+### Canary deployment and rollback
+
+`./k8s/canary.sh run <image>` ([ADR 0021](decisions/0021-canary-with-the-statefulset-and-traefik.md)): the last pod
+gets the new version and 10% of the clients' requests, then 50%; after each step its error rate and p95 are compared
+with the limits. Within them, every pod gets the new version; otherwise the requests go back to the old version at
+once and the pod is restored. The steps can also be made by hand: `start`, `check`, `promote`, `rollback`, `status`.
+The header `X-Version` of each answer says which version made it.
+
+### How it works
 
 * **Each instance is a pod** of the StatefulSet `flightops` (`k8s/flightops.yaml`): `flightops-0`, `flightops-1`, ...
   The pod name is the instance name, so an aircraft keeps its owner when a pod restarts. The pod also runs the
@@ -146,13 +167,12 @@ then quit Docker Desktop, run `wsl --shutdown`, and start it again (or update WS
   instance has its queue `flight.events.flightops-<i>` (`kubectl -n aisafe exec rabbitmq-0 -- rabbitmqctl
   list_queues name consumers messages`). The pods run with `enableServiceLinks: false`: otherwise Kubernetes would
   set `RABBITMQ_PORT=tcp://<ip>:5672` for the `rabbitmq` Service and break the port setting.
-* **Upgrading an Assignment 1 deployment**: `deploy.sh` sees that the StatefulSet's disks changed (the read database
-  was added), deletes the StatefulSet and creates it again. The disks are kept, so no data is lost, but Flight
-  Operations is down for about a minute, once.
+* **Saga database**: one PostgreSQL shared by the pods (`k8s/saga-db.yaml`,
+  [ADR 0020](decisions/0020-one-saga-database-and-readiness.md)), so that any of them can resume a saga.
 * **Service discovery instead of a fixed list** (PL3 p.25): the `k8s` profile replaces `flightops.cluster` by
   `flightops.discovery.url-pattern`. Every 5 s each instance looks up `flightops-{i}.flightops-peers` (the DNS names
   the headless Service gives the pods); the names that exist are the instances (`cluster.DnsDiscovery`).
-* **Auto-scaling** (`k8s/hpa.yaml`): a HorizontalPodAutoscaler keeps 3 to 5 instances, adding one when the average
+* **Auto-scaling** (`k8s/hpa.yaml`): a HorizontalPodAutoscaler keeps 2 to 4 instances, adding one when the average
   CPU of the application containers passes 70 % of what they request, and removing one after 2 minutes of low load,
   one pod at a time.
 * **Rebalancing**: when an instance joins, rendezvous hashing gives it only the aircraft it wins; it fetches their
@@ -166,10 +186,8 @@ then quit Docker Desktop, run `wsl --shutdown`, and start it again (or update WS
   (`kubectl -n aisafe delete pod flightops-1`: it comes back with the same name and disk, then catches up).
 * **Query pods** (optional, `QUERY_INSTANCES=2`, `k8s/flightops-query.yaml`): a Deployment, not a StatefulSet. They
   hold no flights, so they need no stable name and no disk: their MongoDB is an `emptyDir`, rebuilt at every start
-  from the command pods (found by the same DNS discovery) before the pod is ready. Their own auto-scaler (2 to 4) and
-  their own `LoadBalancer` Service on https://localhost:9444 for the queries; commands stay on 9443 (a Kubernetes
-  Service can't route by HTTP method, nginx does that in Docker Compose). Their label is `app: flightops-query`, so
-  the command Services never send them a request. Each pod's queue is removed by the broker a minute after the pod
+  from the command pods (found by the same DNS discovery) before the pod is ready. Traefik sends them the `GET`s of
+  Flight Operations and the commands to the command pods. They have their own auto-scaler (2 to 4). Each pod's queue is removed by the broker a minute after the pod
   goes (`x-expires`).
 * Secrets (JWT key, database password, encryption key, certificates) are Kubernetes Secrets created by `deploy.sh`,
   never in the manifests.

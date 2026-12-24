@@ -1,0 +1,47 @@
+# The external APIs of the other two services and Keycloak's token endpoint, on the same address as edge.yaml. Only with
+# the whole system (k8s/deploy.sh without --stub).
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: aircraft
+  namespace: aisafe
+spec:
+  serverName: aircraft
+  rootCAsSecrets: [aisafe-ca]
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: airports
+  namespace: aisafe
+spec:
+  serverName: airports
+  rootCAsSecrets: [aisafe-ca]
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: aisafe-system
+  namespace: aisafe
+spec:
+  entryPoints: [websecure]
+  tls:
+    secretName: aisafe-edge-tls
+    options: { name: tls13 }
+  routes:
+    - kind: Rule
+      match: PathPrefix(`/api/aircrafts`) || PathPrefix(`/api/v3/aircraft`) || PathPrefix(`/api/maintenance-templates`) || PathPrefix(`/api/maintenance-records`)
+      priority: 100
+      services:
+        - { name: aircraft-maintenance-service, port: 8081, scheme: https, serversTransport: aircraft }
+    - kind: Rule
+      match: PathPrefix(`/api/airports`) || PathPrefix(`/api/flight-routes`) || PathPrefix(`/api/admin/dlq`)
+      priority: 100
+      services:
+        - { name: airports-routes-service, port: 8082, scheme: https, serversTransport: airports }
+    # sign-in only: the administration of Keycloak is not exposed
+    - kind: Rule
+      match: PathPrefix(`/realms/aisafe`)
+      priority: 100
+      services:
+        - { name: keycloak, port: 8080 }

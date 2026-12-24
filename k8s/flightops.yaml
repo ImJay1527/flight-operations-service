@@ -1,4 +1,4 @@
-# Flight Operations on Kubernetes: 3 instances to start with, more added by the auto-scaler (hpa.yaml).
+# Flight Operations on Kubernetes (k3s): 2 instances to start with, more added by the auto-scaler (hpa.yaml).
 # Deployed by k8s/deploy.sh (it also creates the Secrets and the ConfigMap used below).
 #
 # Each instance is one pod of a StatefulSet: flightops-0, flightops-1, ...
@@ -24,23 +24,6 @@ spec:
     - name: https
       port: 8083
 ---
-# Load balancer for the clients (Postman, k6): https://localhost:9443. Kubernetes only sends requests to pods that
-# are ready (readinessProbe below), so a failed or starting instance gets no traffic. Replaces nginx here: nginx reads
-# its list of instances once, and the auto-scaler changes that list.
-apiVersion: v1
-kind: Service
-metadata:
-  name: flightops
-  namespace: aisafe
-spec:
-  type: LoadBalancer
-  selector:
-    app: flightops
-  ports:
-    - name: https
-      port: 9443
-      targetPort: 8083
----
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -48,8 +31,11 @@ metadata:
   namespace: aisafe
 spec:
   serviceName: flightops-peers
-  replicas: 3
-  podManagementPolicy: Parallel          # start the 3 pods together, like docker-compose
+  replicas: 2
+  podManagementPolicy: Parallel          # start the pods together, like docker-compose
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate: { partition: 0 }      # k8s/canary.sh raises it: only the last pod gets the new version
   persistentVolumeClaimRetentionPolicy:
     whenScaled: Delete                   # a pod removed by the auto-scaler gives back its disk: every flight it held
                                          # is also on another instance, which copies it to the new holder
@@ -61,6 +47,11 @@ spec:
     metadata:
       labels:
         app: flightops
+      annotations:                       # scraped by Prometheus (airports-routes-service, k8s/observability)
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8083"
+        prometheus.io/scheme: https
     spec:
       # no Docker-link variables for each Service: the one for the rabbitmq Service would set
       # RABBITMQ_PORT=tcp://<ip>:5672 and break the port setting
@@ -86,7 +77,7 @@ spec:
             failureThreshold: 60
           resources:
             requests: { cpu: 50m, memory: 64Mi }
-            limits: { memory: 256Mi }
+            limits: { cpu: 500m, memory: 256Mi }
         # CQRS read database of this pod (MongoDB), also a sidecar: localhost:27017
         - name: mongo
           image: mongo:7.0
@@ -105,11 +96,11 @@ spec:
             failureThreshold: 60
           resources:
             requests: { cpu: 50m, memory: 128Mi }
-            limits: { memory: 512Mi }
+            limits: { cpu: 500m, memory: 512Mi }
       containers:
         - name: flightops
           image: flightops:dev
-          imagePullPolicy: IfNotPresent    # built locally by deploy.sh, never pulled
+          imagePullPolicy: IfNotPresent    # built and imported by deploy.sh, or FLIGHTOPS_IMAGE
           ports:
             - { name: https, containerPort: 8083 }
           envFrom:
@@ -130,6 +121,13 @@ spec:
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_USER } }
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_PASSWORD } }
+            # the saga store, shared by all pods (saga-db.yaml)
+            - { name: SAGA_DB_URL, value: "jdbc:postgresql://flightops-saga-db:5432/sagas" }
+            - { name: SAGA_DB_USER, value: flightops }
+            - name: SAGA_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: DB_PASSWORD } }
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: OAUTH2_CLIENT_SECRET } }
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: JWT_SECRET } }
             - name: DATA_ENCRYPTION_KEY
@@ -140,8 +138,15 @@ spec:
             # auto-scaler adds or removes are noticed quickly
             - name: JAVA_TOOL_OPTIONS
               value: "-XX:MaxRAMPercentage=75 -Dsun.net.inetaddr.ttl=5 -Dsun.net.inetaddr.negative.ttl=1"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: certs, mountPath: /certs, readOnly: true }
+            - { name: tmp, mountPath: /tmp }        # Tomcat's work directory
           # Spring Boot's probes (management.endpoint.health.probes.enabled). Ready only after startup, including the
           # catch-up from the other instances (replication.ReplicaSync).
           startupProbe:
@@ -151,10 +156,12 @@ spec:
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: https, scheme: HTTPS }
             periodSeconds: 5
-            failureThreshold: 2
+            timeoutSeconds: 3
+            failureThreshold: 6                     # 30 s: a broker that restarts doesn't take the API away (ADR 0020)
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: https, scheme: HTTPS }
             periodSeconds: 10
+            timeoutSeconds: 3
             failureThreshold: 3
           # The auto-scaler compares the CPU used with the CPU requested here (hpa.yaml: add pods above 70 %).
           resources:
@@ -163,6 +170,8 @@ spec:
       volumes:
         - name: certs
           secret: { secretName: flightops-certs }
+        - name: tmp
+          emptyDir: {}
   volumeClaimTemplates:
     - metadata:
         name: data

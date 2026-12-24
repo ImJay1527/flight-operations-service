@@ -1,0 +1,74 @@
+# Airports & Routes: 2 replicas that share one PostgreSQL (airports-db). Its database, ConfigMap and Secret template are
+# in the airports-routes-service repository (k8s/). Used by k8s/deploy.sh only while that repository has no
+# k8s/deployment.yaml of its own.
+apiVersion: v1
+kind: Service
+metadata:
+  name: airports-routes-service
+  namespace: aisafe
+  labels: { app: airports-routes-service }
+spec:
+  selector: { app: airports-routes-service }
+  ports:
+    - { name: https, port: 8082 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airports-routes-service
+  namespace: aisafe
+  labels: { app: airports-routes-service }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: airports-routes-service }
+  template:
+    metadata:
+      labels: { app: airports-routes-service }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8082"
+        prometheus.io/scheme: https
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: airports-routes-service
+          image: airports-routes-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: https, containerPort: 8082 }
+          envFrom:
+            - configMapRef: { name: airports-routes-config }
+            - secretRef: { name: airports-routes-secrets }
+          env:
+            - name: INSTANCE_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - { name: MANAGEMENT_OTLP_TRACING_ENDPOINT, value: "http://jaeger:4318/v1/traces" }
+            - { name: JAVA_TOOL_OPTIONS, value: "-XX:MaxRAMPercentage=70" }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: https, scheme: HTTPS }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: https, scheme: HTTPS }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: https, scheme: HTTPS }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 100m, memory: 384Mi }
+            limits: { cpu: "1", memory: 640Mi }
+          volumeMounts:
+            - { name: certs, mountPath: /etc/airports/certs, readOnly: true }
+      volumes:
+        - name: certs
+          secret: { secretName: airports-tls-certs }

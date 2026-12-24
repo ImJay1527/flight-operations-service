@@ -1,5 +1,5 @@
-# Auto-scaling (Horizontal Pod Autoscaler): between 3 and 5 Flight Operations instances, depending on CPU.
-# Needs the metrics-server (k8s/deploy.sh installs it). Watch it work: kubectl -n aisafe get hpa,pods -w
+# Auto-scaling (Horizontal Pod Autoscaler): between 2 and 4 Flight Operations instances, depending on CPU.
+# Uses the metrics-server that comes with k3s. During a canary k8s/canary.sh holds it at the current number. Watch it work: kubectl -n aisafe get hpa,pods -w
 #
 # When a pod is added, the instances discover it through DNS, the aircraft it wins move to it (rendezvous hashing
 # moves only those) and it receives their flights before it reports ready. When a pod is removed, the flights it held
@@ -15,8 +15,8 @@ spec:
     apiVersion: apps/v1
     kind: StatefulSet
     name: flightops
-  minReplicas: 3
-  maxReplicas: 5
+  minReplicas: 2
+  maxReplicas: 4
   metrics:
     # only the application container counts, not the database next to it
     - type: ContainerResource
