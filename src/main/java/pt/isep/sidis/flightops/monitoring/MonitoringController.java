@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pt.isep.sidis.flightops.common.security.Access;
 import pt.isep.sidis.flightops.resilience.EndpointHealth;
 import pt.isep.sidis.flightops.resilience.HealthRegistry;
 
@@ -42,7 +43,7 @@ public class MonitoringController {
     @Operation(summary = "Monitoring metrics of this instance (PL3 p.19)",
                description = "Response times read model vs local vs forwarded, forwarding success rate, peer health and failure rates, "
                            + "requests served. Counted since this instance started.")
-    @PreAuthorize("hasAnyRole('ADMIN', 'ATCC', 'BACKOFFICE_OPERATOR')")
+    @PreAuthorize(Access.READ_OPERATIONS)
     @GetMapping("/metrics")
     public Metrics metrics() {
         TimerStats readModel = timerStats(FlightOpsMetrics.READ_MODEL);

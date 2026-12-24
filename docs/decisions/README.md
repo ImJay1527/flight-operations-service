@@ -27,6 +27,9 @@ extended to the message broker in Assignment 2).
 | [0016](0016-resilience4j-airports-routes.md) | Resilience4j on the calls to Airports & Routes, and what happens while it is down | A3 | Accepted |
 | [0017](0017-api-v3-and-deprecation-of-v2.md) | API v3 with scheduled and estimated departure, and the end of v2 | A3 | Accepted |
 | [0018](0018-cancelling-releases-the-reservations.md) | Cancelling a flight releases its slot and its aircraft | A3 | Accepted |
+| [0019](0019-keycloak-and-mutual-tls.md) | Keycloak tokens for users and services, and mutual TLS between instances | A3 | Accepted |
+| [0020](0020-one-saga-database-and-readiness.md) | One saga database for all instances, and a readiness that includes the broker | A3 | Accepted |
+| [0021](0021-canary-with-the-statefulset-and-traefik.md) | Canary deployment with the StatefulSet partition and Traefik weights | A3 | Accepted |
 
 ## Template
 

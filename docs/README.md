@@ -10,12 +10,16 @@ order for each kind of reader, and points to where each design question is answe
 |---|---|---|
 | [README](../README.md) | Overview, Assignment 2 requirements with their evidence, quick start | everyone |
 | [architecture.md](architecture.md) | Mechanisms, guarantees, failure behaviour, performance measurements, alternatives | reviewers, developers |
-| [decisions/](decisions/README.md) | 15 architecture decision records: context, decision, alternatives, consequences | reviewers |
+| [decisions/](decisions/README.md) | Architecture decision records: context, decision, alternatives, consequences | reviewers |
 | [c4-model.md](c4-model.md) | C4 levels 1-4, logical and development views, scenarios, deployment (4+1) | reviewers, developers |
 | [service-contracts.md](service-contracts.md) | REST endpoints and AMQP events shared by the three services | the other teams |
 | [running.md](running.md) | Local runs, Docker Compose, Kubernetes, Spring profiles | operators, developers |
 | [testing.md](testing.md) | JUnit and integration tests, Postman collection, request tracing | reviewers, developers |
-| [operations.md](operations.md) | Dashboard, logs, metrics, databases, message broker | operators |
+| [operations.md](operations.md) | Dashboard, logs, metrics, dead letters, databases, message broker | operators |
+| [resilience.md](resilience.md) | Every interaction, its failure modes, the patterns applied and why; the failure experiments | reviewers, operators |
+| [quality.md](quality.md) | Quality evaluation with ISO/IEC 25010: eight scenarios, their mechanisms and evidence | reviewers |
+| [slo.md](slo.md) | SLIs, SLOs and SLA, their Prometheus queries and the load test that checks them | reviewers, operators |
+| [openapi.json](openapi.json) | OpenAPI 3 specification of the external API, generated from the code | client developers |
 | [security.md](security.md) | Encryption in transit and at rest, authentication, access control, audit | reviewers |
 | [limitations.md](limitations.md) | Trade-offs accepted on purpose, and what would remove each | reviewers |
 | [glossary.md](glossary.md) | Terms used throughout the documentation | everyone |
@@ -58,7 +62,7 @@ area in [testing.md](testing.md#automated-tests-junit).
 | What about duplicates and failed messages? | Idempotent consumers (newest revision wins); 3 attempts, then a dead-letter queue | [ADR 0013](decisions/0013-at-least-once-idempotent-consumers.md) |
 | What if the broker is down? | Commands and queries continue; events wait in the outbox; the sync keeps read models current | [Messaging failures](architecture.md#messaging-failures), diagram 11 |
 | What if another service is down? | Bookings use the local copies of aircraft, routes and airports | [ADR 0014](decisions/0014-local-copies-of-other-services-data.md) |
-| How does it scale? | Kubernetes auto-scaler (3-5 instances) with DNS discovery; optional query instances scale reads alone | [ADR 0008](decisions/0008-kubernetes-statefulset-and-discovery.md), [ADR 0015](decisions/0015-query-instances.md), [Horizontal scaling](architecture.md#horizontal-scaling) |
+| How does it scale? | Kubernetes auto-scaler (2-4 instances) with DNS discovery; optional query instances scale reads alone | [ADR 0008](decisions/0008-kubernetes-statefulset-and-discovery.md), [ADR 0015](decisions/0015-query-instances.md), [Horizontal scaling](architecture.md#horizontal-scaling) |
 | How fast is it? | Local and forwarded latency, availability during a failure, 2 vs 3 instances, measured with k6 | [Performance](architecture.md#performance-pl3-p21) |
 | Which communication patterns are used, and why? | REST for clients; forwarding and scatter-gather between instances; outbox push for replicas; publish/subscribe (AMQP) for events | [Communication patterns](architecture.md#communication-patterns) |
 | What changed from Assignment 1, and why? | Each limitation named in P2 p.1 against what Assignment 1 did and what Assignment 2 does | [From Assignment 1 to Assignment 2](architecture.md#from-assignment-1-to-assignment-2) |

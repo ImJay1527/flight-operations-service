@@ -49,7 +49,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"atcc123\"\n}",
+              "raw": "{\n  \"username\": \"atcc\",\n  \"password\": \"{{demoPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -97,7 +97,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"{{demoPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4608,12 +4608,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -4677,12 +4677,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -4806,12 +4806,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -4956,12 +4956,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -5107,12 +5107,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -5257,12 +5257,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -5538,12 +5538,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -5627,12 +5627,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -5716,12 +5716,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -5926,12 +5926,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -6075,12 +6075,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -6225,12 +6225,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -6374,12 +6374,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -6463,12 +6463,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]
@@ -6613,12 +6613,12 @@
               "basic": [
                 {
                   "key": "username",
-                  "value": "guest",
+                  "value": "{{rabbitmqUser}}",
                   "type": "string"
                 },
                 {
                   "key": "password",
-                  "value": "guest",
+                  "value": "{{rabbitmqPassword}}",
                   "type": "string"
                 }
               ]

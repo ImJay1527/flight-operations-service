@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import pt.isep.sidis.flightops.common.security.Access;
 import pt.isep.sidis.flightops.api.dto.CreateScheduledFlightDTO;
 import pt.isep.sidis.flightops.api.dto.DeparturesBoardResponseDTO;
 import pt.isep.sidis.flightops.api.dto.ScheduledFlightResponseDTO;
@@ -45,12 +46,12 @@ public class ScheduledFlightController {
         @ApiResponse(responseCode = "201", description = "Scheduled flight created; the Location header is its URL"),
         @ApiResponse(responseCode = "400", description = "Invalid input data or arrival time before departure"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
+        @ApiResponse(responseCode = "403", description = "Insufficient role"),
         @ApiResponse(responseCode = "404", description = "Flight route or aircraft not found"),
         @ApiResponse(responseCode = "503", description = "Aircraft & Maintenance or Airports & Routes could not be reached, or the aircraft's instance did not answer in time (Retry-After: 10)"),
         @ApiResponse(responseCode = "409", description = "Concurrency conflict: Aircraft already scheduled for another flight during this timeframe")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.PLAN_FLIGHTS)
     @PostMapping
     public ResponseEntity<ScheduledFlightResponseDTO> scheduleFlight(
             @Valid @RequestBody CreateScheduledFlightDTO dto) {
@@ -76,11 +77,11 @@ public class ScheduledFlightController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "List of scheduled flights returned successfully"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
+        @ApiResponse(responseCode = "403", description = "Insufficient role"),
         @ApiResponse(responseCode = "404", description = "Aircraft not found"),
         @ApiResponse(responseCode = "503", description = "Aircraft & Maintenance could not be reached (Retry-After: 10)")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     @GetMapping("/aircraft/{registration}")
     public ResponseEntity<CollectionModel<ScheduledFlightResponseDTO>> getFlightsByAircraft(
             @PathVariable String registration) {
@@ -99,11 +100,11 @@ public class ScheduledFlightController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Scheduled flight returned successfully"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
+        @ApiResponse(responseCode = "403", description = "Insufficient role"),
         @ApiResponse(responseCode = "404", description = "Scheduled flight not found"),
         @ApiResponse(responseCode = "503", description = "Not found on the instances that answered, and every copy of it may be on instances that did not (Retry-After: 10)")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     @GetMapping("/{flightNumber}")
     public ResponseEntity<ScheduledFlightResponseDTO> getFlightById(
             @PathVariable String flightNumber) {
@@ -120,12 +121,12 @@ public class ScheduledFlightController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Flight canceled successfully"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
+        @ApiResponse(responseCode = "403", description = "Insufficient role"),
         @ApiResponse(responseCode = "404", description = "Scheduled flight not found"),
         @ApiResponse(responseCode = "503", description = "Not found on the instances that answered, and every copy of it may be on instances that did not (Retry-After: 10)"),
         @ApiResponse(responseCode = "409", description = "Flight is already canceled or completed")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.PLAN_FLIGHTS)
     @PatchMapping("/{flightNumber}/cancel")
     public ResponseEntity<ScheduledFlightResponseDTO> cancelFlight(@PathVariable String flightNumber) {
         
@@ -141,12 +142,12 @@ public class ScheduledFlightController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Flight completed"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
+        @ApiResponse(responseCode = "403", description = "Insufficient role"),
         @ApiResponse(responseCode = "404", description = "Scheduled flight not found"),
         @ApiResponse(responseCode = "503", description = "Not found on the instances that answered, and every copy of it may be on instances that did not (Retry-After: 10)"),
         @ApiResponse(responseCode = "409", description = "Flight is canceled, already completed, or has not departed yet")
     })
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.PLAN_FLIGHTS)
     @PatchMapping("/{flightNumber}/complete")
     public ResponseEntity<ScheduledFlightResponseDTO> completeFlight(@PathVariable String flightNumber) {
         FlightView completed = commands.handle(new CompleteFlightCommand(flightNumber));
@@ -160,9 +161,9 @@ public class ScheduledFlightController {
         @ApiResponse(responseCode = "200", description = "List of departures returned successfully"),
         @ApiResponse(responseCode = "400", description = "Invalid hours window"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — BACKOFFICE_OPERATOR required")
+        @ApiResponse(responseCode = "403", description = "Insufficient role")
     })
-    @PreAuthorize("hasRole('BACKOFFICE_OPERATOR') or hasRole('ATCC')")
+    @PreAuthorize(Access.READ_OPERATIONS)
     @GetMapping("/departures/{iata}")
     public ResponseEntity<List<DeparturesBoardResponseDTO>> getUpcomingDepartures(
             @PathVariable String iata,

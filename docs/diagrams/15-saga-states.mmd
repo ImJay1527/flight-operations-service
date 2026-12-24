@@ -1,0 +1,21 @@
+%% The states of an SFO saga (saga.SagaState), kept in the shared saga database. A state that waits for a reply sends its command again
+%% after 30 s; a local state is retried by any instance.
+stateDiagram-v2
+    direction TB
+    [*] --> BOOKING_T1: request accepted
+    BOOKING_T1 --> AWAITING_T2: T1 done (flight PENDING) / ReserveSlot
+    BOOKING_T1 --> REJECTED: T1 refused, nothing to undo
+    BOOKING_T1 --> REJECTING: T1 unknown after 60 s
+    AWAITING_T2 --> AWAITING_T3: T2 RESERVED / ReserveAircraft
+    AWAITING_T2 --> REJECTING: T2 REJECTED
+    AWAITING_T3 --> CONFIRMING: T3 RESERVED (pivot)
+    AWAITING_T3 --> COMPENSATING_T2: T3 REJECTED / ReleaseSlot
+    COMPENSATING_T2 --> REJECTING: slot RELEASED
+    REJECTING --> REJECTED: T1 undone (flight REJECTED)
+    CONFIRMING --> SCHEDULED: T4 done (flight SCHEDULED)
+    SCHEDULED --> RELEASING_T3: flight cancelled / ReleaseAircraft
+    RELEASING_T3 --> RELEASING_T2: aircraft RELEASED / ReleaseSlot
+    RELEASING_T2 --> CANCELED: slot RELEASED
+    REJECTED --> [*]
+    SCHEDULED --> [*]
+    CANCELED --> [*]

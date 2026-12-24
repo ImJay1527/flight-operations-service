@@ -25,15 +25,15 @@ public class HealthChecker {
         this.restClient = builder.clone().requestFactory(httpClientFactory.create(Duration.ofMillis(timeoutMs))).build();
     }
 
-    @Scheduled(initialDelayString = "${sidis.resilience.health-check-interval-ms:5000}",
-               fixedDelayString = "${sidis.resilience.health-check-interval-ms:5000}")
+    @Scheduled(initialDelayString = "${sidis.resilience.health-check-interval-ms:3000}",
+               fixedDelayString = "${sidis.resilience.health-check-interval-ms:3000}")
     public void checkAll() {
         registry.all().forEach(this::check);
     }
 
     void check(EndpointHealth endpoint) {
         try {
-            restClient.get().uri(endpoint.url() + "/actuator/health").retrieve().toBodilessEntity();
+            restClient.get().uri(endpoint.url() + endpoint.healthPath()).retrieve().toBodilessEntity();
             endpoint.recordSuccess();
         } catch (Exception e) {
             endpoint.recordFailure("health check failed: " + e.getMessage());

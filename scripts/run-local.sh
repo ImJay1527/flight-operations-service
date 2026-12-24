@@ -30,6 +30,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# passwords and keys; docker compose reads the same file
+[[ -f .env ]] || { echo "No .env: run ./scripts/generate-dev-secrets.sh first."; exit 1; }
+set -a; . ./.env; set +a
+
 N=3
 QUERIES=0
 SCHEME=http
@@ -70,7 +74,9 @@ if [[ "$DB" == postgres ]]; then
   DBS=(); for i in $(seq 1 "$N"); do DBS+=("flightops-db-$i" "flightops-read-db-$i"); done
   for q in $(seq 1 "$QUERIES"); do DBS+=("flightops-query-read-db-$q"); done
   echo "Starting databases and the broker: ${DBS[*]} rabbitmq"
-  docker compose up -d --wait "${DBS[@]}" rabbitmq
+  docker compose up -d --wait "${DBS[@]}" flightops-saga-db rabbitmq
+  # the saga store is one database for all instances
+  export SAGA_DB_URL=jdbc:postgresql://localhost:5436/flightops SAGA_DB_USER=flightops SAGA_DB_PASSWORD="$DB_PASSWORD"
   PROFILE="${PROFILE:+$PROFILE,}postgres,cqrs,amqp"
 fi
 

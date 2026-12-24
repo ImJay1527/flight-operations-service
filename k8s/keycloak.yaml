@@ -1,0 +1,62 @@
+# Keycloak: issues the access tokens of the whole system (Assignment 3, WP4). The realm "aisafe" (roles, clients, demo
+# users) is keycloak/aisafe-realm.json of the aircraft-maintenance-service repository; k8s/deploy.sh puts it in the
+# ConfigMap keycloak-realm-config and the passwords in the Secret keycloak-secrets.
+# The realm is imported at every start and nothing else is stored: a restarted pod has new signing keys, and the
+# services fetch them when the first token signed with them arrives.
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: aisafe
+spec:
+  selector: { app: keycloak }
+  ports:
+    - { name: http, port: 8080 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: aisafe
+  labels: { app: keycloak }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: keycloak }
+  template:
+    metadata:
+      labels: { app: keycloak }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.0
+          args: ["start-dev", "--import-realm"]
+          ports:
+            - { name: http, containerPort: 8080 }
+          envFrom:
+            - secretRef: { name: keycloak-secrets }
+          env:
+            # The issuer written in every token, whatever address the client used (https://localhost through Traefik, or
+            # a port-forward): the services accept only this one.
+            - { name: KC_HOSTNAME, value: "http://keycloak:8080" }
+            - { name: KC_HEALTH_ENABLED, value: "true" }
+          startupProbe:
+            httpGet: { path: /realms/aisafe, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /realms/aisafe, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 150m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          volumeMounts:
+            - { name: realm, mountPath: /opt/keycloak/data/import, readOnly: true }
+      volumes:
+        - name: realm
+          configMap: { name: keycloak-realm-config }

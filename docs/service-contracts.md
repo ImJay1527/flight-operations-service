@@ -16,12 +16,16 @@ Each service has its **own database**. No service reads another service's tables
 
 ## Security (all services)
 
-* All requests carry `Authorization: Bearer <JWT>` (HS256). The secret comes from env `JWT_SECRET` and **must be
-  identical in all services**.
-* **Users** log in at `POST /api/auth/login` on flight-operations-service. The token's `role` claim is a
-  comma-separated list: `ATCC`, `BACKOFFICE_OPERATOR`, `MAINTENANCE_TECHNICIAN`, `MAINTENANCE_SUPERVISOR`, `ADMIN`.
-* **Services** calling each other generate their own token with `role = SERVICE` and `sub = <service name>`
-  (`JwtUtils.generateServiceToken`).
+* All requests carry `Authorization: Bearer <JWT>`. Since Assignment 3 the tokens are issued by **Keycloak** (realm
+  `aisafe`, profile `oauth2` in the three services) and each service checks signature, issuer
+  (`http://keycloak:8080/realms/aisafe`), audience (`aisafe-services`) and expiration itself.
+* Realm roles: `ADMIN`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR` (read only) and `SERVICE`.
+* **Services** get their own token with the Client Credentials grant (clients `flight-operations-service`,
+  `aircraft-maintenance-service`, `airports-routes-service`, role `SERVICE`).
+* **Mutual TLS** on `/internal/**`: the caller presents its certificate, signed by the AISafe CA (`CN=flightops`,
+  `CN=aircraft`, `CN=airports`).
+* Without the `oauth2` profile (development, tests) the tokens of Assignment 2 are used: HS256 with env `JWT_SECRET`,
+  identical in all services; users log in at `POST /api/auth/login` on flight-operations-service (claim `role`).
 * `/internal/**` requires role `SERVICE` → a user token gets 403. Public `/api/**` endpoints use the user roles,
   so a service token gets 403 there.
 * Every request is written to the `AUDIT` logger (user, roles, method, URI, status, remote address).
@@ -95,8 +99,8 @@ rendezvous-hash ranking; the flight JSON exchanged on these endpoints carries a 
 ## Events (AMQP, Assignment 2)
 
 Between services, changes are announced as events through **one RabbitMQ broker** (`rabbitmq:3-management`, host
-`rabbitmq`, port 5672 (AMQP) and 5671 (AMQPS, TLS 1.3, certificate of the AISafe dev CA), dev user `guest` /
-`guest`, env `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`). The
+`rabbitmq`, port 5672 (AMQP) and 5671 (AMQPS, TLS 1.3, certificate of the AISafe dev CA), user and password
+from env `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USER`, `RABBITMQ_PASSWORD`). The
 external API stays REST.
 
 | What | Name |
@@ -202,6 +206,9 @@ sent again because its reply did not come keeps its `eventId`. The replies of T2
 the orchestrator's replicas, `saga.sfo.replies` (dead letters: `saga.sfo.replies.dlq`); a reply whose `eventId` is
 not the one of the command the saga waits for (a duplicate, or late) is ignored.
 
+Every command carries `requestedBy`, the user who scheduled the flight (from the token of that request). There is no
+token in a message, so a participant that records who caused a change (the event store of Aircraft & Maintenance) uses it.
+
 A participant that gets a command it has already handled must not change anything, but should send its reply
 again (the same `result`): the first reply may have been lost, which is why the command came again.
 
@@ -224,6 +231,7 @@ Airports consumes both commands from one queue shared by its replicas, `saga.sfo
   "eventId": "evt-5678",
   "step": "T2",
   "action": "ReserveSlot",
+  "requestedBy": "planner.user",
   "routeId": "route-opo-lis",
   "flightNumber": "TP100",
   "departure": "2026-12-22T10:00:00Z",
@@ -277,7 +285,7 @@ Aircraft consumes both commands from one queue shared by its replicas, `saga.sfo
 `saga.sfo.t3.dlq`). T3 is the pivot of the SFO saga: once it is `RESERVED` the saga only goes forward (T4), so
 `ReleaseAircraft` is never sent while a flight is being scheduled. It is sent when a scheduled flight is cancelled
 later (see "Cancelling a scheduled flight"). It carries `sagaId`, `eventId`, `step`, `action`,
-`aircraftRegistration`, `flightNumber` and `reason`.
+`requestedBy`, `aircraftRegistration`, `flightNumber` and `reason`.
 
 **Command**
 
@@ -287,6 +295,7 @@ later (see "Cancelling a scheduled flight"). It carries `sagaId`, `eventId`, `st
   "eventId": "evt-t3-1",
   "step": "T3",
   "action": "ReserveAircraft",
+  "requestedBy": "planner.user",
   "aircraftRegistration": "CS-TPA",
   "flightNumber": "TP100",
   "departure": "2026-12-22T10:00:00Z",

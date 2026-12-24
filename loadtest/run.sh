@@ -9,6 +9,8 @@
 # Needs: Docker, and ./scripts/generate-dev-certs.sh run once. Results: loadtest/results/<N>-instances[-write-side].txt
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ -f .env ]] || { echo "No .env: run ./scripts/generate-dev-secrets.sh first."; exit 1; }
+DEMO_USER_PASSWORD="$(sed -n 's/^DEMO_USER_PASSWORD=//p' .env)"
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows: don't rewrite /scripts paths
 
 N="${1:-3}"
@@ -42,6 +44,7 @@ k6() {
   docker run --rm --network "${PROJECT}_default" \
     -v "$(pwd -W 2>/dev/null || pwd)/loadtest:/scripts" \
     -e TARGETS="$TARGETS" -e VUS="$VUS" -e DURATION="$1" -e READ_SIDE="$READ_SIDE" \
+    -e DEMO_USER_PASSWORD="$DEMO_USER_PASSWORD" \
     grafana/k6:latest run --quiet /scripts/flightops.js
 }
 

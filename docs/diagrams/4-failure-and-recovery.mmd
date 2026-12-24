@@ -28,6 +28,6 @@ sequenceDiagram
     Note over I2: instance 2 restarts (even with an empty database)
     I2->>I1: catch-up: GET /internal/replicas?for=instance2
     I1-->>I2: its flights, incl. G - applied before instance 2 reports ready
-    I1->>I2: health check GET /actuator/health (every 5 s)
+    I1->>I2: health check GET /actuator/health (every 3 s)
     I2-->>I1: 200 UP - circuit CLOSED
     I1->>I2: outbox: POST /internal/replicas G (already there: no change) - task deleted

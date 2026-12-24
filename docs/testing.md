@@ -101,6 +101,8 @@ CA certificates → on → select `certs/ca.crt` (created by `./scripts/generate
 available (Postman on the web), turn off Settings → General → "SSL certificate verification" instead: the traffic is
 still encrypted, only the server's identity isn't checked. Command line:
 `npx newman run postman/flight-operations.postman_collection.json -e postman/local-https.postman_environment.json --ssl-extra-ca-certs certs/ca.crt`.
+The environment variables `demoPassword`, `rabbitmqUser` and `rabbitmqPassword` are empty in the repository: fill them in
+Postman from `.env`, or add `--env-var "demoPassword=..."` (the control panel does it).
 
 From the command line (same files): `npx newman run postman/flight-operations.postman_collection.json -e postman/local.postman_environment.json --folder "01 Local Data Access"`.
 

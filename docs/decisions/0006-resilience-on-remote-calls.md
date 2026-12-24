@@ -20,7 +20,7 @@ Every outgoing call goes through `resilience.ResilientCaller`:
 | Timeout | peers 1.5 s, other services 2 s | no call waits longer |
 | Retry with exponential backoff and jitter | 3 attempts, ~100 ms then ~200 ms | **reads only**; a `PATCH` or `POST` is never retried, because the first attempt may have succeeded |
 | Circuit breaker, per remote instance | opens after 3 consecutive failures for 10 s, doubling up to 60 s | fail fast; a struggling instance is not flooded; one trial request closes it again |
-| Active health checks | every 5 s, 1 s timeout | a recovered instance is used again as soon as it answers |
+| Active health checks | every 3 s, 1 s timeout | a recovered instance is used again as soon as it answers |
 | Client-side load balancing | round-robin over the other services' instances, rotating first peer | failover to the next instance on timeout or `5xx` |
 
 The circuit state and failure counts of every remote instance are exposed in `GET /api/cluster/health`; all

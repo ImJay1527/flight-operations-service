@@ -1,0 +1,56 @@
+# The state of the SFO sagas (Assignment 3): one PostgreSQL shared by every Flight Operations pod, so that any of them
+# can resume or compensate a saga started by another one (docs/decisions/0020). The flights are not here: each pod has
+# its own databases (flightops.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: flightops-saga-db
+  namespace: aisafe
+spec:
+  clusterIP: None
+  selector: { app: flightops-saga-db }
+  ports:
+    - { name: postgres, port: 5432 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: flightops-saga-db
+  namespace: aisafe
+spec:
+  serviceName: flightops-saga-db
+  replicas: 1
+  selector:
+    matchLabels: { app: flightops-saga-db }
+  template:
+    metadata:
+      labels: { app: flightops-saga-db }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          env:
+            - { name: POSTGRES_DB, value: sagas }
+            - { name: POSTGRES_USER, value: flightops }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: DB_PASSWORD } }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "flightops", "-d", "sagas", "-h", "127.0.0.1"] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: ["pg_isready", "-U", "flightops", "-d", "sagas", "-h", "127.0.0.1"] }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 512Mi } }

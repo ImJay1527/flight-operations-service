@@ -144,6 +144,32 @@ public class LocalRouteCopy implements RouteDirectory {
         return change(routes::findById, routeId, r -> r.changeStatus("DEACTIVATED", at), routes::save);
     }
 
+    // ------------------------------------------------------------------ other instances (replication.ReferenceCopySync)
+
+    /** Another instance's copy of an airport. False unless it is newer than the one here. */
+    public boolean airportFromPeer(AirportInfo airport, Instant asOf) {
+        boolean newer = airports.findById(airport.iataCode().toUpperCase())
+                .map(copy -> copy.getAsOf().isBefore(asOf)).orElse(true);
+        return newer && keepAirport(airport, asOf, "peer");
+    }
+
+    /** Another instance's copy of a route. False unless it is newer than the one here. */
+    public boolean routeFromPeer(RouteInfo route, Instant asOf) {
+        boolean newer = routes.findById(route.routeId()).map(copy -> copy.getAsOf().isBefore(asOf)).orElse(true);
+        return newer && keepRoute(route, asOf, "peer");
+    }
+
+    public List<ReferenceCopies.Airport> allAirports() {
+        return airports.findAll().stream().map(a -> new ReferenceCopies.Airport(info(a), a.getAsOf())).toList();
+    }
+
+    public List<ReferenceCopies.Route> allRoutes() {
+        return routes.findAll().stream().map(r -> new ReferenceCopies.Route(new RouteInfo(r.getRouteId(), r.getStatus(),
+                r.getDistanceKm(), r.getMinRangeRequired(), r.getMinCapacityRequired(),
+                new AirportInfo(r.getOriginIata(), null, null), new AirportInfo(r.getDestinationIata(), null, null)),
+                r.getAsOf())).toList();
+    }
+
     // ------------------------------------------------------------------ writes, each in a transaction of its own
 
     private <T> boolean change(Function<String, Optional<T>> find, String id, Function<T, Boolean> change,
@@ -188,7 +214,7 @@ public class LocalRouteCopy implements RouteDirectory {
         });
     }
 
-    /** An event that collides with another writer is retried by the listener; a REST read is simply not kept. */
+    /** An event that collides with another writer is retried by the listener; a REST read or a peer's copy is simply not kept. */
     private boolean keep(String source, String id, Supplier<Boolean> write) {
         try {
             return Boolean.TRUE.equals(ownTransaction.execute(tx -> write.get()));
@@ -196,7 +222,7 @@ public class LocalRouteCopy implements RouteDirectory {
             if ("event".equals(source)) {
                 throw e;
             }
-            log.debug("{} changed while it was read from the REST API: not kept", id);
+            log.debug("{} changed meanwhile: not kept", id);
             return false;
         }
     }

@@ -14,11 +14,15 @@
 # Each certificate is valid for localhost, 127.0.0.1, the docker-compose hostnames <svc>, <svc>-1 .. <svc>-3
 # (the load balancer verifies the instances under the name "flightops") and the Kubernetes pod names
 # <svc>-0.<svc>-peers .. <svc>-9.<svc>-peers (k8s/).
-# Usage: ./scripts/generate-dev-certs.sh            (password defaults to "changeit", override with SSL_PASSWORD)
+# Usage: ./scripts/generate-dev-certs.sh            (password: SSL_PASSWORD, from the environment or .env)
 set -euo pipefail
 
-OUT="$(cd "$(dirname "$0")/.." && pwd)/certs"
-PASS="${SSL_PASSWORD:-changeit}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/certs"
+if [[ -z "${SSL_PASSWORD:-}" && -f "$ROOT/.env" ]]; then
+  SSL_PASSWORD="$(sed -n 's/^SSL_PASSWORD=//p' "$ROOT/.env")"
+fi
+PASS="${SSL_PASSWORD:?run ./scripts/generate-dev-secrets.sh first}"
 SERVICES=(flightops aircraft airports flightops-lb rabbitmq)
 
 mkdir -p "$OUT"
@@ -26,13 +30,16 @@ cd "$OUT"
 
 if [[ -f ca.p12 && -f ca.crt && -f truststore.p12 ]]; then
   echo "-> CA: keeping the existing one"
+  # made by an older version of this script: Java and curl accept it, Python 3.13+ does not (k8s/*.py)
+  openssl x509 -in ca.crt -noout -text | grep -q "Certificate Sign" ||
+    echo "   it has no key usage: k8s/*.py may refuse it. Delete certs/ and run this again for a new CA."
   for svc in "${SERVICES[@]}"; do rm -f "$svc.p12" "$svc.crt" "$svc.csr" "$svc.key"; done
   rm -f flightops-lb-chain.crt
 else
   rm -f ./*.p12 ./*.crt ./*.csr ./*.key
   echo "-> CA"
   keytool -genkeypair -alias ca -keyalg RSA -keysize 2048 -validity 3650 \
-    -dname "CN=AISafe Dev CA, O=ISEP SIDIS" -ext bc:c \
+    -dname "CN=AISafe Dev CA, O=ISEP SIDIS" -ext bc:c -ext KU:c=keyCertSign,cRLSign \
     -keystore ca.p12 -storetype PKCS12 -storepass "$PASS"
   keytool -exportcert -alias ca -keystore ca.p12 -storepass "$PASS" -rfc -file ca.crt
   keytool -importcert -noprompt -alias aisafe-ca -file ca.crt \
@@ -44,6 +51,9 @@ for svc in "${SERVICES[@]}"; do
   # Kubernetes (k8s/): pod i of the StatefulSet is <svc>-i.<svc>-peers (DNS of the headless Service), up to 10 pods
   K8S_SAN=""
   for i in $(seq 0 9); do K8S_SAN+=",dns:$svc-$i.$svc-peers"; done
+  # the names of the other two services' Kubernetes Services
+  [[ "$svc" == aircraft ]] && K8S_SAN+=",dns:aircraft-maintenance-service"
+  [[ "$svc" == airports ]] && K8S_SAN+=",dns:airports-routes-service"
   keytool -genkeypair -alias "$svc" -keyalg RSA -keysize 2048 -validity 825 \
     -dname "CN=$svc, O=ISEP SIDIS" \
     -keystore "$svc.p12" -storetype PKCS12 -storepass "$PASS"

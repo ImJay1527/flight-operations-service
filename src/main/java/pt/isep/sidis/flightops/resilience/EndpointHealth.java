@@ -29,6 +29,7 @@ public class EndpointHealth {
 
     private final String group;
     private final String url;
+    private final String healthPath;
     private final int failureThreshold;
     private final Duration baseOpenDuration;
     private final Duration maxOpenDuration;
@@ -43,10 +44,11 @@ public class EndpointHealth {
     private String lastError;
     private Runnable onReachable = () -> { };
 
-    public EndpointHealth(String group, String url, int failureThreshold,
+    public EndpointHealth(String group, String url, String healthPath, int failureThreshold,
                           Duration baseOpenDuration, Duration maxOpenDuration, Clock clock) {
         this.group = group;
         this.url = url;
+        this.healthPath = healthPath;
         this.failureThreshold = failureThreshold;
         this.baseOpenDuration = baseOpenDuration;
         this.maxOpenDuration = maxOpenDuration;
@@ -56,6 +58,10 @@ public class EndpointHealth {
 
     public String url() {
         return url;
+    }
+
+    public String healthPath() {
+        return healthPath;
     }
 
     public String group() {

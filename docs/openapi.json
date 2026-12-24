@@ -1,0 +1,2167 @@
+{
+  "openapi" : "3.0.1",
+  "info" : {
+    "description" : "Version 3 (/api/v3) schedules a flight through the SFO saga. Version 2 (/api/scheduled-flights) is deprecated: its answers carry the Deprecation and Sunset headers.",
+    "title" : "AISafe Flight Operations API",
+    "version" : "3.0"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "security" : [ {
+    "accessToken" : [ ]
+  } ],
+  "tags" : [ {
+    "description" : "Aircraft utilization rates over time (US223)",
+    "name" : "Aircraft Utilization"
+  }, {
+    "description" : "Health and circuit breaker state of every peer / remote instance (PL3 p.12, p.14, p.19)",
+    "name" : "Cluster"
+  }, {
+    "description" : "Fuel efficiency metrics per aircraft and per route (US227)",
+    "name" : "Fuel Efficiency"
+  }, {
+    "description" : "Scheduling through the SFO saga; scheduled and estimated departure",
+    "name" : "Flight operations v3"
+  }, {
+    "description" : "Endpoints para agendamento de voos e gestão da frota nas rotas (WP#3B)",
+    "name" : "Scheduled Flights"
+  }, {
+    "description" : "Messages that could not be processed: inspect and reprocess",
+    "name" : "Dead letters"
+  }, {
+    "description" : "Login endpoint - returns a JWT accepted by every AISafe service. Only without Keycloak",
+    "name" : "Authentication"
+  } ],
+  "paths" : {
+    "/api/aircraft-utilization" : {
+      "get" : {
+        "description" : "Returns a monthly breakdown of flight hours and number of flights for every aircraft in the fleet. Cancelled flights are excluded.",
+        "operationId" : "getAllAircraftUtilization",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelAircraftUtilizationDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "View utilization rates for all aircraft over time (US223)",
+        "tags" : [ "Aircraft Utilization" ]
+      }
+    },
+    "/api/aircraft-utilization/{registrationNumber}" : {
+      "get" : {
+        "description" : "Returns a monthly breakdown of flight hours and number of flights for the requested aircraft. Cancelled flights are excluded.",
+        "operationId" : "getAircraftUtilization",
+        "parameters" : [ {
+          "description" : "Aircraft registration number",
+          "example" : "CS-TUA",
+          "in" : "path",
+          "name" : "registrationNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftUtilizationDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "View utilization rate over time for a specific aircraft (US223)",
+        "tags" : [ "Aircraft Utilization" ]
+      }
+    },
+    "/api/auth/login" : {
+      "post" : {
+        "description" : "Authenticates a user and returns a JWT token.",
+        "operationId" : "login",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AuthRequestDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JwtResponseDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Login",
+        "tags" : [ "Authentication" ]
+      }
+    },
+    "/api/cluster/health" : {
+      "get" : {
+        "operationId" : "health",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ClusterHealth"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Health of the peers and remote instances, as seen by this instance, and the copies of flights still waiting to be sent to each peer (replicationBacklog), and the state of this instance's CQRS read model (readModel) and its message broker connection (messaging)",
+        "tags" : [ "Cluster" ]
+      }
+    },
+    "/api/cluster/metrics" : {
+      "get" : {
+        "description" : "Response times read model vs local vs forwarded, forwarding success rate, peer health and failure rates, requests served. Counted since this instance started.",
+        "operationId" : "metrics",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Metrics"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Monitoring metrics of this instance (PL3 p.19)",
+        "tags" : [ "Cluster" ]
+      }
+    },
+    "/api/cluster/overview" : {
+      "get" : {
+        "operationId" : "overview",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Status of every instance, gathered from all of them (for the dashboard)",
+        "tags" : [ "Cluster" ]
+      }
+    },
+    "/api/cluster/owner/{registration}" : {
+      "get" : {
+        "operationId" : "owner",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "registration",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Owner"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Which instances hold an aircraft's flights (sharding by registration, P1 p.15, plus replication): the owner, where bookings go, and its backups",
+        "tags" : [ "Cluster" ]
+      }
+    },
+    "/api/fuel-efficiency/aircraft" : {
+      "get" : {
+        "description" : "Returns estimated fuel consumption and efficiency (km/L) for every aircraft that has at least one non-cancelled scheduled flight. Fuel burn rate is derived from AircraftModel.fuelCapacity / AircraftModel.maxRange. Requires ATCC role.",
+        "operationId" : "getAllAircraftEfficiency",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelAircraftFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Fuel efficiency data returned successfully"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelAircraftFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelAircraftFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          }
+        },
+        "summary" : "US227: Fuel efficiency metrics for all aircraft",
+        "tags" : [ "Fuel Efficiency" ]
+      }
+    },
+    "/api/fuel-efficiency/aircraft/{registration}" : {
+      "get" : {
+        "description" : "Returns estimated fuel consumption and efficiency (km/L) for a given aircraft across all its non-cancelled scheduled flights. Requires ATCC role.",
+        "operationId" : "getAircraftEfficiency",
+        "parameters" : [ {
+          "description" : "Aircraft registration number",
+          "example" : "CS-TUA",
+          "in" : "path",
+          "name" : "registration",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Fuel efficiency data returned successfully"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AircraftFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Aircraft not found"
+          }
+        },
+        "summary" : "US227: Fuel efficiency metrics for a specific aircraft",
+        "tags" : [ "Fuel Efficiency" ]
+      }
+    },
+    "/api/fuel-efficiency/routes" : {
+      "get" : {
+        "description" : "Returns estimated fuel consumption per flight and efficiency (km/L) for every route that has at least one non-cancelled scheduled flight. When multiple aircraft models operated a route, the burn rate is averaged. Requires ATCC role.",
+        "operationId" : "getAllRouteEfficiency",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelRouteFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Fuel efficiency data returned successfully"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelRouteFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelRouteFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          }
+        },
+        "summary" : "US227: Fuel efficiency metrics for all routes",
+        "tags" : [ "Fuel Efficiency" ]
+      }
+    },
+    "/api/fuel-efficiency/routes/{routeId}" : {
+      "get" : {
+        "description" : "Returns estimated fuel consumption per flight and efficiency (km/L) for a given route across all its non-cancelled scheduled flights. Requires ATCC role.",
+        "operationId" : "getRouteEfficiency",
+        "parameters" : [ {
+          "description" : "Flight route ID",
+          "example" : "LIS-OPO-001",
+          "in" : "path",
+          "name" : "routeId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RouteFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Fuel efficiency data returned successfully"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RouteFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RouteFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RouteFuelEfficiencyDTO"
+                }
+              }
+            },
+            "description" : "Route not found"
+          }
+        },
+        "summary" : "US227: Fuel efficiency metrics for a specific route",
+        "tags" : [ "Fuel Efficiency" ]
+      }
+    },
+    "/api/scheduled-flights" : {
+      "post" : {
+        "deprecated" : true,
+        "description" : "Creates a new scheduled flight ensuring no time overlap for the aircraft. Requires ATCC role.",
+        "operationId" : "scheduleFlight",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateScheduledFlightDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Scheduled flight created; the Location header is its URL"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Invalid input data or arrival time before departure"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Flight route or aircraft not found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Concurrency conflict: Aircraft already scheduled for another flight during this timeframe"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Aircraft & Maintenance or Airports & Routes could not be reached, or the aircraft's instance did not answer in time (Retry-After: 10)"
+          }
+        },
+        "summary" : "US212: Assign an aircraft to a route for a specific date and time",
+        "tags" : [ "Scheduled Flights" ]
+      }
+    },
+    "/api/scheduled-flights/aircraft/{registration}" : {
+      "get" : {
+        "deprecated" : true,
+        "description" : "Returns a HATEOAS collection of all scheduled flights associated with a given aircraft registration. Requires ATCC role.",
+        "operationId" : "getFlightsByAircraft",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "registration",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "List of scheduled flights returned successfully"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Aircraft not found"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CollectionModelScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Aircraft & Maintenance could not be reached (Retry-After: 10)"
+          }
+        },
+        "summary" : "US213: View all scheduled flights for a specific aircraft",
+        "tags" : [ "Scheduled Flights" ]
+      }
+    },
+    "/api/scheduled-flights/departures/{iata}" : {
+      "get" : {
+        "deprecated" : true,
+        "description" : "Retrieves a list of upcoming flights departing from a specific airport within the next N hours. Requires BACKOFFICE_OPERATOR or ATCC role.",
+        "operationId" : "getUpcomingDepartures",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "iata",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "hours",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 24
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeparturesBoardResponseDTO"
+                  }
+                }
+              }
+            },
+            "description" : "List of departures returned successfully"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeparturesBoardResponseDTO"
+                  }
+                }
+              }
+            },
+            "description" : "Invalid hours window"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeparturesBoardResponseDTO"
+                  }
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeparturesBoardResponseDTO"
+                  }
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          }
+        },
+        "summary" : "Bonus: Get upcoming departures (Departures Board)",
+        "tags" : [ "Scheduled Flights" ]
+      }
+    },
+    "/api/scheduled-flights/{flightNumber}" : {
+      "get" : {
+        "deprecated" : true,
+        "description" : "Returns a specific scheduled flight using its generated flight number. Requires ATCC role.",
+        "operationId" : "getFlightById",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "flightNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Scheduled flight returned successfully"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Scheduled flight not found"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Not found on the instances that answered, and every copy of it may be on instances that did not (Retry-After: 10)"
+          }
+        },
+        "summary" : "US213: Get a scheduled flight by its flight number",
+        "tags" : [ "Scheduled Flights" ]
+      }
+    },
+    "/api/scheduled-flights/{flightNumber}/cancel" : {
+      "patch" : {
+        "deprecated" : true,
+        "description" : "Cancels a scheduled flight, freeing up the aircraft for other assignments. Requires ATCC role.",
+        "operationId" : "cancelFlight",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "flightNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Flight canceled successfully"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Scheduled flight not found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Flight is already canceled or completed"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Not found on the instances that answered, and every copy of it may be on instances that did not (Retry-After: 10)"
+          }
+        },
+        "summary" : "Bonus: Cancel a scheduled flight",
+        "tags" : [ "Scheduled Flights" ]
+      }
+    },
+    "/api/scheduled-flights/{flightNumber}/complete" : {
+      "patch" : {
+        "deprecated" : true,
+        "description" : "Command: the flight has landed. Only a scheduled flight, and not before its scheduled departure. Publishes flight.completed on the message broker (Aircraft & Maintenance adds the flight hours). Requires ATCC role.",
+        "operationId" : "completeFlight",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "flightNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Flight completed"
+          },
+          "401" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Missing or invalid JWT token"
+          },
+          "403" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Insufficient role"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Scheduled flight not found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Flight is canceled, already completed, or has not departed yet"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            },
+            "description" : "Not found on the instances that answered, and every copy of it may be on instances that did not (Retry-After: 10)"
+          }
+        },
+        "summary" : "Mark a flight as completed (landed)",
+        "tags" : [ "Scheduled Flights" ]
+      }
+    },
+    "/api/v3/admin/dead-letters/{queue}" : {
+      "get" : {
+        "operationId" : "inspect",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "queue",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/DeadLetter"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The messages in a dead-letter queue (they stay there)",
+        "tags" : [ "Dead letters" ]
+      }
+    },
+    "/api/v3/admin/dead-letters/{queue}/reprocess" : {
+      "post" : {
+        "operationId" : "reprocess",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "queue",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "maximum" : 500,
+            "minimum" : 1,
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Result"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Send them back to the queues they came from, once the cause is fixed",
+        "tags" : [ "Dead letters" ]
+      }
+    },
+    "/api/v3/flight-operations" : {
+      "get" : {
+        "operationId" : "ofAircraft",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "aircraft",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/FlightOperationView"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The flight operations of an aircraft",
+        "tags" : [ "Flight operations v3" ]
+      },
+      "post" : {
+        "operationId" : "schedule",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ScheduleFlightOperationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SagaView"
+                }
+              }
+            },
+            "description" : "T1 done (flight PENDING), saga running; Location: its state"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SagaView"
+                }
+              }
+            },
+            "description" : "Invalid input (e.g. arrival before departure)"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SagaView"
+                }
+              }
+            },
+            "description" : "Route or aircraft not found"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SagaView"
+                }
+              }
+            },
+            "description" : "T1 refused: the aircraft already holds that time window"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SagaView"
+                }
+              }
+            },
+            "description" : "The saga cannot run now (broker or a service unavailable)"
+          }
+        },
+        "summary" : "Schedule a flight operation (SFO saga): T1 here, then T2 (Airports & Routes), T3 (Aircraft & Maintenance) and T4 (here), or their compensations",
+        "tags" : [ "Flight operations v3" ]
+      }
+    },
+    "/api/v3/flight-operations/{flightNumber}" : {
+      "get" : {
+        "operationId" : "byNumber",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "flightNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "The flight operation; X-Data-Stale if Airports & Routes is unavailable"
+          },
+          "404" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "No such flight operation"
+          },
+          "503" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "Not found, but the instances that may hold it did not answer"
+          }
+        },
+        "summary" : "One flight operation, PENDING or REJECTED ones too",
+        "tags" : [ "Flight operations v3" ]
+      }
+    },
+    "/api/v3/flight-operations/{flightNumber}/cancel" : {
+      "patch" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "flightNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Cancel a flight operation",
+        "tags" : [ "Flight operations v3" ]
+      }
+    },
+    "/api/v3/flight-operations/{flightNumber}/complete" : {
+      "patch" : {
+        "operationId" : "complete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "flightNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Mark a flight operation as completed (landed)",
+        "tags" : [ "Flight operations v3" ]
+      }
+    },
+    "/api/v3/flight-operations/{flightNumber}/estimated-departure" : {
+      "patch" : {
+        "operationId" : "estimateDeparture",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "flightNumber",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EstimatedDepartureRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "The flight operation with its new estimate"
+          },
+          "400" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "The estimate is before the scheduled departure"
+          },
+          "409" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FlightOperationView"
+                }
+              }
+            },
+            "description" : "The flight operation is not SCHEDULED"
+          }
+        },
+        "summary" : "New estimated departure (a delay); the scheduled times do not change",
+        "tags" : [ "Flight operations v3" ]
+      }
+    },
+    "/api/v3/sagas/{sagaId}" : {
+      "get" : {
+        "operationId" : "saga",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "sagaId",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SagaView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "State of an SFO saga and what happened to it",
+        "tags" : [ "Flight operations v3" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "AircraftFuelEfficiencyDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          },
+          "efficiencyKmPerL" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "flightCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fuelBurnRateLPerKm" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "modelName" : {
+            "type" : "string"
+          },
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "totalDistanceFlownKm" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "totalEstimatedFuelL" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "AircraftRole" : {
+        "type" : "object",
+        "properties" : {
+          "flights" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "registration" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "BACKUP", "HAND_OFF" ]
+          }
+        }
+      },
+      "AircraftUtilizationDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          },
+          "modelName" : {
+            "type" : "string"
+          },
+          "registrationNumber" : {
+            "type" : "string"
+          },
+          "totalFlightHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "totalFlights" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "utilizationByPeriod" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AircraftUtilizationPeriodDTO"
+            }
+          }
+        }
+      },
+      "AircraftUtilizationPeriodDTO" : {
+        "type" : "object",
+        "properties" : {
+          "month" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalFlightHours" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "totalFlights" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "year" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "AuthRequestDTO" : {
+        "required" : [ "password", "username" ],
+        "type" : "object",
+        "properties" : {
+          "password" : {
+            "type" : "string"
+          },
+          "username" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ClusterHealth" : {
+        "type" : "object",
+        "properties" : {
+          "endpoints" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Snapshot"
+            }
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "messaging" : {
+            "$ref" : "#/components/schemas/Snapshot"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "readModel" : {
+            "$ref" : "#/components/schemas/Snapshot"
+          },
+          "replicationBacklog" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "replicationFactor" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "role" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CollectionModelAircraftFuelEfficiencyDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "aircraftFuelEfficiencyDTOList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/AircraftFuelEfficiencyDTO"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "CollectionModelAircraftUtilizationDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "utilizations" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/AircraftUtilizationDTO"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "CollectionModelRouteFuelEfficiencyDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "routeFuelEfficiencyDTOList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/RouteFuelEfficiencyDTO"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "CollectionModelScheduledFlightResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_embedded" : {
+            "type" : "object",
+            "properties" : {
+              "scheduledFlightResponseDTOList" : {
+                "type" : "array",
+                "items" : {
+                  "$ref" : "#/components/schemas/ScheduledFlightResponseDTO"
+                }
+              }
+            }
+          },
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          }
+        }
+      },
+      "CreateScheduledFlightDTO" : {
+        "required" : [ "aircraftRegistration", "arrivalTime", "departureTime", "routeId" ],
+        "type" : "object",
+        "properties" : {
+          "aircraftRegistration" : {
+            "type" : "string"
+          },
+          "arrivalTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "departureTime" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "routeId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeadLetter" : {
+        "type" : "object",
+        "properties" : {
+          "deaths" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "messageId" : {
+            "type" : "string"
+          },
+          "originalQueue" : {
+            "type" : "string"
+          },
+          "payload" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "routingKey" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeparturesBoardResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "aircraftModel" : {
+            "type" : "string"
+          },
+          "destinationIata" : {
+            "type" : "string"
+          },
+          "flightNumber" : {
+            "type" : "string"
+          },
+          "scheduledDeparture" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "EstimatedDepartureRequest" : {
+        "required" : [ "estimatedDeparture" ],
+        "type" : "object",
+        "properties" : {
+          "estimatedDeparture" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "FlightOperationView" : {
+        "type" : "object",
+        "properties" : {
+          "aircraftModel" : {
+            "type" : "string"
+          },
+          "aircraftRegistration" : {
+            "type" : "string"
+          },
+          "destinationIata" : {
+            "type" : "string"
+          },
+          "estimatedDeparture" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "flightNumber" : {
+            "type" : "string"
+          },
+          "originIata" : {
+            "type" : "string"
+          },
+          "routeId" : {
+            "type" : "string"
+          },
+          "scheduledArrival" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "scheduledDeparture" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Forwarding" : {
+        "type" : "object",
+        "properties" : {
+          "askedPeers" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "foundOnPeer" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "successRatePercent" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "InstanceStatus" : {
+        "type" : "object",
+        "properties" : {
+          "aircraft" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AircraftRole"
+            }
+          },
+          "cpuPercent" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "flightsAsBackup" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "flightsAsOwner" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "flightsToHandOff" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "heapMaxMb" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "heapUsedMb" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "membershipChanges" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MembershipEvent"
+            }
+          },
+          "messaging" : {
+            "$ref" : "#/components/schemas/Snapshot"
+          },
+          "reachable" : {
+            "type" : "boolean"
+          },
+          "readModel" : {
+            "$ref" : "#/components/schemas/Snapshot"
+          },
+          "remoteInstances" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Snapshot"
+            }
+          },
+          "replicationBacklog" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "replicationFactor" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "requestsServed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "JwtResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "token" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Link" : {
+        "type" : "object",
+        "properties" : {
+          "deprecation" : {
+            "type" : "string"
+          },
+          "href" : {
+            "type" : "string"
+          },
+          "hreflang" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "profile" : {
+            "type" : "string"
+          },
+          "templated" : {
+            "type" : "boolean"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Links" : {
+        "type" : "object",
+        "additionalProperties" : {
+          "$ref" : "#/components/schemas/Link"
+        }
+      },
+      "Lookups" : {
+        "type" : "object",
+        "properties" : {
+          "forwarded" : {
+            "$ref" : "#/components/schemas/TimerStats"
+          },
+          "local" : {
+            "$ref" : "#/components/schemas/TimerStats"
+          },
+          "notFound" : {
+            "$ref" : "#/components/schemas/TimerStats"
+          },
+          "readModel" : {
+            "$ref" : "#/components/schemas/TimerStats"
+          }
+        }
+      },
+      "MembershipEvent" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "joined" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "left" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "Messages" : {
+        "type" : "object",
+        "properties" : {
+          "byRoutingKey" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "integer",
+                "format" : "int64"
+              }
+            }
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ignored" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "published" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "received" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Metrics" : {
+        "type" : "object",
+        "properties" : {
+          "aircraftLookups" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "forwarding" : {
+            "$ref" : "#/components/schemas/Forwarding"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "lookupResponseTimes" : {
+            "$ref" : "#/components/schemas/Lookups"
+          },
+          "messages" : {
+            "$ref" : "#/components/schemas/Messages"
+          },
+          "remoteInstances" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RemoteInstance"
+            }
+          },
+          "requestsServed" : {
+            "$ref" : "#/components/schemas/Served"
+          },
+          "routeLookups" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "additionalProperties" : {
+                "type" : "integer",
+                "format" : "int64"
+              }
+            }
+          }
+        }
+      },
+      "Overview" : {
+        "type" : "object",
+        "properties" : {
+          "answeredBy" : {
+            "type" : "string"
+          },
+          "generatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "instances" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InstanceStatus"
+            }
+          }
+        }
+      },
+      "Owner" : {
+        "type" : "object",
+        "properties" : {
+          "instances" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "owner" : {
+            "type" : "string"
+          },
+          "ownerUrl" : {
+            "type" : "string"
+          },
+          "registration" : {
+            "type" : "string"
+          },
+          "replicas" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "RemoteInstance" : {
+        "type" : "object",
+        "properties" : {
+          "avgCallMs" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "calls" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "callsByOutcome" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "circuit" : {
+            "type" : "string",
+            "enum" : [ "CLOSED", "OPEN", "HALF_OPEN" ]
+          },
+          "failureRatePercent" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "group" : {
+            "type" : "string"
+          },
+          "healthy" : {
+            "type" : "boolean"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Result" : {
+        "type" : "object",
+        "properties" : {
+          "left" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "queue" : {
+            "type" : "string"
+          },
+          "reprocessed" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "RouteFuelEfficiencyDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          },
+          "destinationIata" : {
+            "type" : "string"
+          },
+          "distanceKm" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "efficiencyKmPerL" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "estimatedFuelPerFlightL" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "flightCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "originIata" : {
+            "type" : "string"
+          },
+          "routeId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SagaStep" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "entry" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SagaView" : {
+        "type" : "object",
+        "properties" : {
+          "aircraftRegistration" : {
+            "type" : "string"
+          },
+          "finished" : {
+            "type" : "boolean"
+          },
+          "flightNumber" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "type" : "string"
+          },
+          "routeId" : {
+            "type" : "string"
+          },
+          "sagaId" : {
+            "type" : "string"
+          },
+          "scheduledArrival" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "scheduledDeparture" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "startedBy" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SagaStep"
+            }
+          },
+          "traceId" : {
+            "type" : "string"
+          }
+        }
+      },
+      "ScheduleFlightOperationRequest" : {
+        "required" : [ "aircraftRegistration", "routeId", "scheduledArrival", "scheduledDeparture" ],
+        "type" : "object",
+        "properties" : {
+          "aircraftRegistration" : {
+            "type" : "string"
+          },
+          "routeId" : {
+            "type" : "string"
+          },
+          "scheduledArrival" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "scheduledDeparture" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ScheduledFlightResponseDTO" : {
+        "type" : "object",
+        "properties" : {
+          "_links" : {
+            "$ref" : "#/components/schemas/Links"
+          },
+          "aircraftRegistration" : {
+            "type" : "string"
+          },
+          "flightNumber" : {
+            "type" : "string"
+          },
+          "routeId" : {
+            "type" : "string"
+          },
+          "scheduledArrival" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "scheduledDeparture" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Served" : {
+        "type" : "object",
+        "properties" : {
+          "byStatus" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Snapshot" : {
+        "type" : "object",
+        "properties" : {
+          "brokerUp" : {
+            "type" : "boolean"
+          },
+          "checkedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "consumers" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "deadLetters" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "lastError" : {
+            "type" : "string"
+          },
+          "oldestInOutbox" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "outbox" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "queue" : {
+            "type" : "string"
+          },
+          "queueDepth" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "TimerStats" : {
+        "type" : "object",
+        "properties" : {
+          "avgMs" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "maxMs" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "medianMs" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "p95Ms" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "accessToken" : {
+        "bearerFormat" : "JWT",
+        "scheme" : "bearer",
+        "type" : "http"
+      }
+    }
+  }
+}

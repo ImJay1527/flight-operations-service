@@ -1,0 +1,51 @@
+---
+config:
+  fontFamily: Arial
+  sequence:
+    width: 200
+    noteMargin: 15
+    messageFontFamily: Arial
+    noteFontFamily: Arial
+    actorFontFamily: Arial
+---
+%% The SFO saga when every step succeeds (Assignment 3, WP1 a). T1 and T2 are compensable, T3 is the pivot, T4 is retriable.
+sequenceDiagram
+    autonumber
+    actor P as Flight planner
+    participant O as Flight Operations<br/>orchestrator (any instance)
+    participant S as Saga database<br/>(shared)
+    participant B as RabbitMQ
+    participant R as Airports & Routes
+    participant A as Aircraft & Maintenance
+
+    P->>O: POST /api/v3/flight-operations (JWT)
+    O->>R: GET route: does the service answer? (retry, circuit breaker)
+    R-->>O: route
+    O->>S: saga BOOKING_T1
+    rect rgb(232, 242, 252)
+        Note over O: T1 (compensable): flight PENDING<br/>it already holds the aircraft's time window
+    end
+    O->>S: AWAITING_T2 + the ReserveSlot command
+    O-->>P: 202 Accepted, Location: /api/v3/sagas/{id}
+    O->>B: saga.sfo.t2.command
+    B->>R: ReserveSlot
+    rect rgb(232, 242, 252)
+        Note over R: T2 (compensable): route active, airports certified,<br/>runways long enough (R2), slot reserved
+    end
+    R->>B: saga.sfo.t2.reply RESERVED
+    B->>O: reply (any instance)
+    O->>S: AWAITING_T3 + the ReserveAircraft command
+    O->>B: saga.sfo.t3.command
+    B->>A: ReserveAircraft
+    rect rgb(253, 240, 220)
+        Note over A: T3 (pivot): 38 min turnaround, no maintenance,<br/>event AircraftReserved appended
+    end
+    A->>B: saga.sfo.t3.reply RESERVED
+    B->>O: reply
+    O->>S: CONFIRMING
+    rect rgb(230, 246, 230)
+        Note over O: T4 (retriable): flight SCHEDULED,<br/>event flight.scheduled
+    end
+    O->>S: SCHEDULED
+    P->>O: GET /api/v3/sagas/{id}
+    O-->>P: SCHEDULED, with every step

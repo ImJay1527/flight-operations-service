@@ -1,0 +1,56 @@
+---
+config:
+  layout: elk
+  flowchart:
+    wrappingWidth: 400
+---
+%% C4 Level 3 - Components of the saga orchestrator, inside one Flight Operations instance (package saga)
+flowchart TB
+    planner["<b>Flight planner</b><br/>[Person]"]
+    subgraph API["Flight Operations API [Container: one instance]"]
+        direction TB
+        ctl["<b>FlightOperationsV3Controller</b><br/>[REST controller]<br/><br/>202 and the saga's address;<br/>state and history of a saga"]
+        orch["<b>SfoOrchestrator</b><br/>[Component]<br/><br/>Decides the next step of each saga;<br/>resumes the ones left behind (every 5 s)"]
+        store["<b>SagaStore</b><br/>[Component: JDBC]<br/><br/>State, history and pending command;<br/>optimistic locking (version)"]
+        relay["<b>SagaCommandRelay</b><br/>[Component]<br/><br/>Sends the pending commands,<br/>with publisher confirms"]
+        reply["<b>SagaReplyListener</b><br/>[AMQP consumer]<br/><br/>Replies of T2 and T3"]
+        cancel["<b>FlightCancelledListener</b><br/>[AMQP consumer]<br/><br/>Starts the release of slot and aircraft"]
+        trace["<b>SagaTracing, SagaMetrics</b><br/>[Components]<br/><br/>One trace per saga; started, completed,<br/>compensated, duration"]
+        cmd["<b>FlightCommandService</b><br/>[Component]<br/><br/>T1, T4 and the compensation of T1"]
+        guard["<b>AirportsRoutesClient + Guard</b><br/>[Component: Resilience4j]<br/><br/>Does the service answer?"]
+    end
+    db[("<b>Saga database</b><br/>[Container: PostgreSQL 16]<br/>shared by the instances")]
+    fdb[("<b>Flight database</b><br/>[Container: PostgreSQL 16]<br/>one per instance")]
+    mq[["<b>Message broker</b><br/>[Container: RabbitMQ 3]"]]
+    ar["<b>Airports & Routes</b><br/>[Software System]<br/>T2"]
+    am["<b>Aircraft & Maintenance</b><br/>[Software System]<br/>T3"]
+
+    planner -->|"POST /api/v3/flight-operations,<br/>GET /api/v3/sagas/{id}"| ctl
+    ctl -->|"start"| orch
+    ctl -->|"reads"| store
+    orch -->|"before T1"| guard
+    guard -->|"HTTPS (mTLS)"| ar
+    orch -->|"T1, T4, undo T1"| cmd
+    cmd --> fdb
+    orch -->|"every transition"| store
+    store --> db
+    orch -->|"wakes up"| relay
+    relay -->|"pending commands"| store
+    relay -->|"saga.sfo.t2.*, saga.sfo.t3.* [AMQPS]"| mq
+    mq -->|"queue saga.sfo.replies"| reply
+    mq -->|"queue saga.sfo.flight-cancelled"| cancel
+    reply --> orch
+    cancel --> orch
+    orch --> trace
+    mq <--> ar
+    mq <--> am
+
+    classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+    classDef component fill:#85bbf0,stroke:#5d82a8,color:#000000
+    classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
+    classDef external fill:#999999,stroke:#6b6b6b,color:#ffffff
+    class planner person
+    class ctl,orch,store,relay,reply,cancel,trace,cmd,guard component
+    class db,fdb,mq container
+    class ar,am external
+    style API fill:none,stroke:#444444,stroke-dasharray:6 4

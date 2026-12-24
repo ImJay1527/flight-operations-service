@@ -1,5 +1,6 @@
 package pt.isep.sidis.flightops.common.crypto;
 
+import pt.isep.sidis.flightops.TestSecrets;
 import org.junit.jupiter.api.Test;
 
 import java.util.Base64;
@@ -9,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FieldEncryptionTest {
 
-    private static final String KEY = "9BvH3kXoOq3m1o9mJmPFjB6m4cO1kz3Hqk2iY7G1M8o=";
+    private static final String KEY = TestSecrets.dataEncryptionKey();
     private final FieldEncryption encryption = new FieldEncryption(KEY);
 
     @Test

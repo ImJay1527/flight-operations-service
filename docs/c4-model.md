@@ -65,7 +65,7 @@ Sources: `docs/c4/*.mmd` and `docs/diagrams/*.mmd` (Mermaid, kept in git next to
 
 | Container | Technology | Responsibility |
 |---|---|---|
-| Flight Operations API | Java 21, Spring Boot | REST API. **3 instances** (Kubernetes: 3 to 5, auto-scaled). Flights are sharded by aircraft and each is kept on 2 instances (owner + backup); an instance asks the others for what it doesn't hold |
+| Flight Operations API | Java 21, Spring Boot | REST API. **3 instances** (Kubernetes: 2 to 4, auto-scaled). Flights are sharded by aircraft and each is kept on 2 instances (owner + backup); an instance asks the others for what it doesn't hold |
 | Flight database (write side) | PostgreSQL 16 | **one per instance**: that instance's flights, the replication outbox, the users. Route, aircraft and airports of each flight are encrypted (AES-256). Changed by commands only |
 | Message broker | RabbitMQ 3 (AMQP) | **one for the whole system**: exchange `aisafe.events`, one queue per instance of every service (`flight.events.<instance>`), dead letters in `flight.events.dlq`. Carries every change as an event: to the other flight-ops instances' read models and to the other services ([Messaging](architecture.md#messaging-assignment-2)) |
 | Read database (CQRS read model) | MongoDB 7 | **one per instance**: every flight of the cluster and the reports already computed (`flights`, `aircraft_stats`, `route_stats`), the same fields encrypted. Answers the queries; updated after every change and rebuilt from the write side ([CQRS](architecture.md#cqrs-assignment-2)) |
@@ -135,6 +135,19 @@ that keep the read model and the local copies up to date.
 * `ReadModelSync` is the safety net: it rebuilds the read model from every instance's write side at startup, every
   30 s and after a peer recovers, and marks it `READY` only when no flight can have been missed
   ([ADR 0010](decisions/0010-read-model-fallback.md)).
+
+### 3d – Saga orchestrator (Assignment 3)
+
+![C4 Level 3d - Components: saga orchestrator](c4/3d-components-saga.png)
+
+* `SfoOrchestrator` holds the decisions, and no state: each transition is written to `SagaStore` together with the
+  command it causes, in one transaction. So any instance can continue any saga
+  ([ADR 0020](decisions/0020-one-saga-database-and-readiness.md)).
+* Two instances may handle the same saga at once (a reply and the 5 s check). `SagaStore` changes a saga only if its
+  version is still the one that was read; the second one reads it again.
+* `SagaCommandRelay` sends the stored commands and marks them as sent only after the broker confirms.
+* `SagaReplyListener` ignores a reply that is not for the command the saga is waiting for: duplicated or late.
+* The states and the two sequences are in the [scenarios](#the-sfo-saga-succeeds).
 
 ## Level 4 – Code
 
@@ -229,26 +242,26 @@ other. Every package may use `common`.
 <!-- development-view:start -->
 | Group | Package | Classes | Purpose | Imports (besides `common`) |
 |---|---|---|---|---|
-| Entry points | `api` | 9 | REST controllers | `api.dto`, `cluster`, `replication`, `repositories`, `resilience`, `services` |
-| Entry points | `api.v3` | 2 | REST API v3 (Assignment 3) | `api.dto`, `saga`, `services` |
+| Entry points | `api` | 11 | REST controllers | `api.dto`, `clients`, `cluster`, `replication`, `repositories`, `resilience`, `services` |
+| Entry points | `api.v3` | 3 | REST API v3 (Assignment 3) | `api.dto`, `messaging`, `saga`, `services` |
 | Entry points | `monitoring` | 6 | monitoring API, dashboard | `cluster`, `domain`, `messaging`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
 | Entry points | `security` | 5 | sign-in, users | - |
 | Entry points | `bootstrap` | 1 | sample data | `cluster`, `domain`, `repositories`, `security` |
 | Sagas (orchestration) | `saga` | 12 | SFO saga orchestrator: shared saga store, commands, replies | `clients`, `messaging`, `services` |
 | Application | `services` | 15 | business logic | `api.dto`, `clients`, `cluster`, `domain`, `events`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
-| Messaging (AMQP) | `messaging` | 8 | AMQP (RabbitMQ): outbox relay, events of every service, consumer | `api.dto`, `clients`, `domain`, `events`, `readmodel`, `repositories` |
+| Messaging (AMQP) | `messaging` | 9 | AMQP (RabbitMQ): outbox relay, events of every service, consumer | `api.dto`, `clients`, `domain`, `events`, `readmodel`, `repositories` |
 | Read side (CQRS) | `readmodel` | 13 | CQRS read side: read database (MongoDB), projections, sync | `api.dto`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
-| Distribution | `replication` | 4 | outbox, copies, catch-up | `api.dto`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
+| Distribution | `replication` | 5 | outbox, copies, catch-up | `api.dto`, `clients`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
 | Distribution | `peers` | 3 | calls to the other instances | `api.dto`, `cluster`, `resilience` |
 | Distribution | `cluster` | 2 | instances, owner of each aircraft | - |
-| Integration | `clients` | 10 | calls to the other services, local copies of their data | `domain`, `repositories`, `resilience` |
+| Integration | `clients` | 11 | calls to the other services, local copies of their data | `domain`, `repositories`, `resilience` |
 | Integration | `stub` | 2 | built-in data (test mode) | `clients` |
 | Integration | `resilience` | 6 | retry, circuit breaker, health | - |
 | Data | `repositories` | 7 | Spring Data JPA | `domain` |
 | Data | `events` | 1 | domain events (write side -> read side) | `api.dto` |
 | Data | `api.dto` | 8 | request / response objects | `domain` |
 | Data | `domain` | 9 | entities | - |
-| Shared | `common` | 15 | crypto, exceptions, HTTP client, JWT, metrics, tracing | - |
+| Shared | `common` | 22 | crypto, exceptions, HTTP client, security, metrics, tracing | - |
 
 No package cycles: no two packages import each other.
 <!-- development-view:end -->
@@ -270,6 +283,8 @@ Postman collection, or the Kubernetes test in [architecture.md](architecture.md)
 | [An event reaches every consumer](#an-event-reaches-every-consumer-p2-p2) | A2 | Postman 13 |
 | [The broker is down](#the-broker-is-down-and-comes-back) | A2 | Postman 11f-11g |
 | [Queries served by query instances](#queries-served-by-query-instances-optional) | A2 | Postman 16 |
+| [The SFO saga succeeds](#the-sfo-saga-succeeds) | A3 | Postman A3 02, `SagaIntegrationTest` |
+| [The SFO saga is compensated](#the-sfo-saga-is-compensated) | A3 | Postman A3 03 and 04, `SagaIntegrationTest` |
 
 ### Reading a flight stored on another instance (PL3 p.11)
 
@@ -315,15 +330,34 @@ The topology the event travels through:
 
 ![Query instances](diagrams/12-query-instances.png)
 
+### The SFO saga succeeds
+
+![SFO saga, success](diagrams/13-saga-success.png)
+
+| Step | Kind | Compensation | Why in this position |
+|---|---|---|---|
+| T1, flight `PENDING` | compensable | flight `REJECTED` | First, because `PENDING` is the semantic lock: from here on no other saga gets the aircraft for that time |
+| T2, departure slot | compensable | `ReleaseSlot` | Before T3, because giving back a slot leaves no trace, while a reservation is a permanent event of the aircraft |
+| T3, aircraft | **pivot** | none during the saga | The last step that can refuse. After it the saga only goes forward |
+| T4, flight `SCHEDULED` | retriable | none | Cannot be refused: it is repeated until it succeeds |
+
+### The SFO saga is compensated
+
+![SFO saga, compensation](diagrams/14-saga-compensation.png)
+
+### States of the SFO saga
+
+![SFO saga, states](diagrams/15-saga-states.png)
+
 ## Deployment
 
 ### Kubernetes (`k8s/`)
 
 ![Deployment - Kubernetes](c4/5-deployment-kubernetes.png)
 
-Each instance is a pod of a StatefulSet: a stable name (rendezvous hashing needs it), the API with its own PostgreSQL
+The whole system on k3s, as `k8s/deploy.sh` leaves it. Each instance of Flight Operations is a pod of a StatefulSet: a stable name (rendezvous hashing needs it), the API with its own PostgreSQL
 (write side) and MongoDB (read side) next to it, and their own disks. The headless Service gives every pod a DNS name, which is how the instances find each
-other. Details and test results: [architecture.md – Kubernetes and auto-scaling](architecture.md#kubernetes-and-auto-scaling).
+other. How to run it: [running.md](running.md#kubernetes-auto-scaling). Auto-scaling in detail: [architecture.md – Kubernetes and auto-scaling](architecture.md#kubernetes-and-auto-scaling).
 
 ### Docker Compose (`docker-compose.yml`)
 

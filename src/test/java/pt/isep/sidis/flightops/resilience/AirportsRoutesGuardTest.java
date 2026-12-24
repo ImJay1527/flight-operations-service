@@ -35,6 +35,7 @@ class AirportsRoutesGuardTest {
     private final AtomicInteger requests = new AtomicInteger();
     private CircuitBreakerRegistry circuitBreakers;
     private HealthRegistry health;
+    private Duration openFor = Duration.ofSeconds(10);
 
     @BeforeEach
     void loadProperties() throws IOException {
@@ -53,6 +54,10 @@ class AirportsRoutesGuardTest {
                 .failureRateThreshold(value("resilience4j.circuitbreaker.instances.airports-routes.failure-rate-threshold"))
                 .slidingWindowSize(value("resilience4j.circuitbreaker.instances.airports-routes.sliding-window-size"))
                 .minimumNumberOfCalls(value("resilience4j.circuitbreaker.instances.airports-routes.minimum-number-of-calls"))
+                .automaticTransitionFromOpenToHalfOpenEnabled(Boolean.parseBoolean(properties.getProperty(
+                        "resilience4j.circuitbreaker.instances.airports-routes.automatic-transition-from-open-to-half-open-enabled")))
+                .permittedNumberOfCallsInHalfOpenState(value("resilience4j.circuitbreaker.instances.airports-routes.permitted-number-of-calls-in-half-open-state"))
+                .waitDurationInOpenState(openFor)
                 .recordExceptions(ResourceAccessException.class).build());
         RetryRegistry retries = RetryRegistry.of(RetryConfig.custom().maxAttempts(attempts)
                 .waitDuration(Duration.ofMillis(1)).retryExceptions(ResourceAccessException.class).build());
@@ -115,6 +120,44 @@ class AirportsRoutesGuardTest {
         assertThat(circuitBreakers.circuitBreaker(AirportsRoutesGuard.INSTANCE).getState())
                 .isEqualTo(CircuitBreaker.State.CLOSED);
         assertThat(guard.unavailable()).isFalse();
+    }
+
+    @Test
+    void theCircuitStaysOpenUntilTheServiceIsHealthyAgain() throws InterruptedException {
+        openFor = Duration.ofMillis(50);
+        AirportsRoutesGuard guard = guard(1);
+        EndpointHealth instance = health.register(AirportsRoutesGuard.SERVICE, URL);
+        for (int i = 0; i < 3; i++) {
+            instance.recordFailure("down");
+        }
+        failTimes(guard, 18);
+        CircuitBreaker circuit = circuitBreakers.circuitBreaker(AirportsRoutesGuard.INSTANCE);
+        Thread.sleep(100);
+
+        guard.allowCallsOnceHealthy();
+        assertThat(circuit.getState()).isEqualTo(CircuitBreaker.State.OPEN);   // the alert sees it open all the time
+
+        instance.recordSuccess();
+        guard.allowCallsOnceHealthy();
+        assertThat(circuit.getState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
+        assertThat(guard.unavailable()).isFalse();
+        for (int i = 0; i < 3; i++) {
+            guard.call(() -> "ok");
+        }
+        assertThat(circuit.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void aHealthyInstanceDoesNotShortenTheTimeTheCircuitIsOpen() {
+        AirportsRoutesGuard guard = guard(1);
+        health.register(AirportsRoutesGuard.SERVICE, URL).recordSuccess();
+        failTimes(guard, 18);
+
+        guard.allowCallsOnceHealthy();
+
+        assertThat(circuitBreakers.circuitBreaker(AirportsRoutesGuard.INSTANCE).getState())
+                .isEqualTo(CircuitBreaker.State.OPEN);
+        assertThat(guard.unavailable()).isTrue();
     }
 
     @Test

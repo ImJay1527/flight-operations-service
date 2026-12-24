@@ -3,14 +3,16 @@ package pt.isep.sidis.flightops.security;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import pt.isep.sidis.flightops.common.security.JwtUtils;
 
-@Tag(name = "Authentication", description = "Login endpoint - returns a JWT accepted by every AISafe service")
+@Tag(name = "Authentication", description = "Login endpoint - returns a JWT accepted by every AISafe service. Only without Keycloak")
 @RestController
+@ConditionalOnProperty(name = "sidis.oauth2.enabled", havingValue = "false", matchIfMissing = true)
 @RequestMapping("/api/auth")
 public class AuthController {
 

@@ -34,7 +34,7 @@ const PATHS = [
 
 export function setup() {
     const res = http.post(`${TARGETS[0]}/api/auth/login`,
-        JSON.stringify({ username: 'atcc', password: 'atcc123' }),
+        JSON.stringify({ username: 'atcc', password: __ENV.DEMO_USER_PASSWORD }),
         { headers: { 'Content-Type': 'application/json' } });
     if (res.status !== 200) {
         throw new Error(`login failed: ${res.status} ${res.body}`);

@@ -7,6 +7,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.security.Key;
@@ -16,13 +17,14 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Issues and validates HS256 JWTs. All three services share the secret (JWT_SECRET), so a token issued by one is
+ * Without Keycloak (development, tests): issues and validates HS256 JWTs. All three services share the secret (JWT_SECRET), so a token issued by one is
  * accepted by the others. Users carry roles such as ATCC; service-to-service calls carry the role SERVICE.
  *
  * <p>The parser is built once (jjwt scans for services every time one is created, which is slow) and service tokens
  * are reused until shortly before they expire.
  */
 @Component
+@ConditionalOnProperty(name = "sidis.oauth2.enabled", havingValue = "false", matchIfMissing = true)
 public class JwtUtils {
 
     public static final String SERVICE_ROLE = "SERVICE";

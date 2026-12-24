@@ -16,6 +16,7 @@ import pt.isep.sidis.flightops.security.SystemUserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -36,18 +37,29 @@ public class Bootstrapper implements CommandLineRunner {
     private static final double A320_BURN = 24000.0 / 6300.0;
     private static final double B737_BURN = 26000.0 / 6500.0;
 
+    private static final Map<String, String> SAMPLE_USERS = Map.of(
+            "atcc", "ATCC",
+            "operator", "BACKOFFICE_OPERATOR",
+            "technician", "MAINTENANCE_TECHNICIAN",
+            "supervisor", "MAINTENANCE_SUPERVISOR",
+            "admin", "ADMIN,BACKOFFICE_OPERATOR,ATCC,MAINTENANCE_TECHNICIAN,MAINTENANCE_SUPERVISOR");
+
     private final SystemUserRepository userRepository;
     private final ScheduledFlightRepository flightRepository;
     private final PasswordEncoder passwordEncoder;
     private final int shard;
     private final int shardCount;
     private final Cluster cluster;
+    private final boolean keycloak;
+    private final String demoUserPassword;
     private int sampleCount;
 
     public Bootstrapper(SystemUserRepository userRepository, ScheduledFlightRepository flightRepository,
                         PasswordEncoder passwordEncoder,
                         @Value("${flightops.bootstrap.shard:0}") int shard,
                         @Value("${flightops.bootstrap.shard-count:2}") int shardCount,
+                        @Value("${sidis.oauth2.enabled:false}") boolean keycloak,
+                        @Value("${flightops.demo-user-password}") String demoUserPassword,
                         Cluster cluster) {
         if (shard < 0 || shard > shardCount) {
             throw new IllegalArgumentException("flightops.bootstrap.shard must be between 0 and " + shardCount);
@@ -58,6 +70,8 @@ public class Bootstrapper implements CommandLineRunner {
         this.shard = shard;
         this.shardCount = shardCount;
         this.cluster = cluster;
+        this.keycloak = keycloak;
+        this.demoUserPassword = demoUserPassword;
     }
 
     @Override
@@ -67,14 +81,17 @@ public class Bootstrapper implements CommandLineRunner {
         bootstrapFlights();
     }
 
+    /** The sample users, all with the password in DEMO_USER_PASSWORD, also when the database is an older one. */
     private void bootstrapUsers() {
-        if (userRepository.count() > 0) return;
-        userRepository.save(new SystemUser("atcc", passwordEncoder.encode("atcc123"), "ATCC"));
-        userRepository.save(new SystemUser("operator", passwordEncoder.encode("operator123"), "BACKOFFICE_OPERATOR"));
-        userRepository.save(new SystemUser("technician", passwordEncoder.encode("technician123"), "MAINTENANCE_TECHNICIAN"));
-        userRepository.save(new SystemUser("supervisor", passwordEncoder.encode("supervisor123"), "MAINTENANCE_SUPERVISOR"));
-        userRepository.save(new SystemUser("admin", passwordEncoder.encode("admin123"),
-                "ADMIN,BACKOFFICE_OPERATOR,ATCC,MAINTENANCE_TECHNICIAN,MAINTENANCE_SUPERVISOR"));
+        if (keycloak) return;   // the users are in Keycloak
+        SAMPLE_USERS.forEach((username, roles) -> {
+            SystemUser user = userRepository.findByUsername(username).orElse(null);
+            if (user == null) {
+                userRepository.save(new SystemUser(username, passwordEncoder.encode(demoUserPassword), roles));
+            } else if (!passwordEncoder.matches(demoUserPassword, user.getPasswordHash())) {
+                user.changePasswordHash(passwordEncoder.encode(demoUserPassword));
+            }
+        });
     }
 
     private void bootstrapFlights() {

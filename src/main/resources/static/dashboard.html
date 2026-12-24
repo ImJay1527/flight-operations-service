@@ -173,10 +173,14 @@
   $('login').onsubmit = async e => {
     e.preventDefault();
     $('error').textContent = '';
+    if ($('pass').value.split('.').length === 3) {   // an access token of Keycloak instead of a password
+      token = $('pass').value; store.set('token', token); $('pass').value = ''; start(); return;
+    }
     try {
       const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: $('user').value, password: $('pass').value }) });
-      if (!res.ok) { $('error').textContent = res.status === 401 ? 'Wrong user or password.' : 'Sign-in failed (' + res.status + ').'; return; }
+      if (!res.ok) { $('error').textContent = res.status === 401 ? 'Wrong user or password.' :
+        res.status === 404 ? 'This deployment uses Keycloak: paste an access token in the password field.' : 'Sign-in failed (' + res.status + ').'; return; }
       token = (await res.json()).token; store.set('token', token);
       start();
     } catch (err) { $('error').textContent = 'Cannot reach the service: ' + err.message; }

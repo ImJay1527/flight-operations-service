@@ -1,5 +1,6 @@
 package pt.isep.sidis.flightops.readmodel;
 
+import pt.isep.sidis.flightops.TestSecrets;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import org.junit.jupiter.api.AfterEach;
@@ -31,7 +32,7 @@ class ReadDatabaseDownTest {
         client = MongoClients.create("mongodb://localhost:" + closedPort
                 + "/?serverSelectionTimeoutMS=300&connectTimeoutMS=300");
         readModel = new MongoReadModel(new MongoTemplate(client, "read"),
-                new FieldEncryption("9BvH3kXoOq3m1o9mJmPFjB6m4cO1kz3Hqk2iY7G1M8o="));
+                new FieldEncryption(TestSecrets.dataEncryptionKey()));
         readModel.state().ready();
     }
 

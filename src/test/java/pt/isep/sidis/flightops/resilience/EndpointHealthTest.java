@@ -32,7 +32,7 @@ class EndpointHealthTest {
     @BeforeEach
     void setUp() {
         clock = new TestClock();
-        peer = new EndpointHealth("peer", "http://peer", 3, Duration.ofSeconds(10), Duration.ofSeconds(60), clock);
+        peer = new EndpointHealth("peer", "http://peer", "/actuator/health", 3, Duration.ofSeconds(10), Duration.ofSeconds(60), clock);
     }
 
     @Test

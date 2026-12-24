@@ -8,9 +8,11 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryRegistry;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import pt.isep.sidis.flightops.common.exceptions.ServiceUnavailableException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -46,6 +48,7 @@ public class AirportsRoutesGuard {
     private final Retry retry;
     private final Bulkhead bulkhead;
     private final HealthRegistry health;
+    private volatile Instant openedAt = Instant.EPOCH;
 
     public AirportsRoutesGuard(CircuitBreakerRegistry circuitBreakers, RetryRegistry retries,
                                BulkheadRegistry bulkheads, HealthRegistry health) {
@@ -53,6 +56,11 @@ public class AirportsRoutesGuard {
         this.retry = retries.retry(INSTANCE);
         this.bulkhead = bulkheads.bulkhead(INSTANCE);
         this.health = health;
+        circuitBreaker.getEventPublisher().onStateTransition(event -> {
+            if (event.getStateTransition().getToState() == CircuitBreaker.State.OPEN) {
+                openedAt = Instant.now();
+            }
+        });
     }
 
     /**
@@ -67,6 +75,21 @@ public class AirportsRoutesGuard {
             throw new ServiceUnavailableException(SERVICE + " is unavailable (circuit breaker open). Try again later.", e);
         } catch (BulkheadFullException e) {
             throw new ServiceUnavailableException("Too many calls are waiting for " + SERVICE + ". Try again later.", e);
+        }
+    }
+
+    /**
+     * The circuit stays OPEN until a call is allowed to try again (after 10 s), so that "open for more than 1 minute"
+     * can be seen by the alert. Without calls it would stay open for ever: once the health checks pass again, this
+     * lets the next calls through.
+     */
+    @Scheduled(fixedDelayString = "${sidis.resilience.health-check-interval-ms:3000}")
+    public void allowCallsOnceHealthy() {
+        Duration wait = Duration.ofMillis(
+                circuitBreaker.getCircuitBreakerConfig().getWaitIntervalFunctionInOpenState().apply(1));
+        if (circuitBreaker.getState() == CircuitBreaker.State.OPEN && Instant.now().isAfter(openedAt.plus(wait))
+                && instances().stream().anyMatch(EndpointHealth.Snapshot::healthy)) {
+            circuitBreaker.transitionToHalfOpenState();
         }
     }
 

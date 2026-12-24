@@ -1,5 +1,7 @@
 package pt.isep.sidis.flightops.common.security;
 
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,6 +11,9 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -22,11 +27,19 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    private final AuthTokenFilter authTokenFilter;
+    private static final AuthenticationEntryPoint UNAUTHORIZED =
+            (request, response, e) -> response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
+
+    private final ObjectProvider<AuthTokenFilter> authTokenFilter;
+    private final ObjectProvider<JwtDecoder> keycloakTokens;
+    private final ObjectProvider<InternalMtlsFilter> internalMtlsFilter;
     private final AuditLogFilter auditLogFilter;
 
-    public SecurityConfig(AuthTokenFilter authTokenFilter, AuditLogFilter auditLogFilter) {
+    SecurityConfig(ObjectProvider<AuthTokenFilter> authTokenFilter, ObjectProvider<JwtDecoder> keycloakTokens,
+                   ObjectProvider<InternalMtlsFilter> internalMtlsFilter, AuditLogFilter auditLogFilter) {
         this.authTokenFilter = authTokenFilter;
+        this.keycloakTokens = keycloakTokens;
+        this.internalMtlsFilter = internalMtlsFilter;
         this.auditLogFilter = auditLogFilter;
     }
 
@@ -35,8 +48,7 @@ public class SecurityConfig {
         http.csrf(csrf -> csrf.disable())
                 .cors(cors -> { })   // corsConfigurationSource below
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(e -> e.authenticationEntryPoint(
-                        (req, res, ex) -> res.sendError(jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized")))
+                .exceptionHandling(e -> e.authenticationEntryPoint(UNAUTHORIZED))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
@@ -53,8 +65,17 @@ public class SecurityConfig {
                         .requestMatchers("/internal/**").hasRole(JwtUtils.SERVICE_ROLE)
                         .anyRequest().authenticated());
 
-        http.addFilterBefore(authTokenFilter, UsernamePasswordAuthenticationFilter.class);
-        http.addFilterAfter(auditLogFilter, AuthTokenFilter.class);
+        internalMtlsFilter.ifAvailable(filter -> http.addFilterBefore(filter, UsernamePasswordAuthenticationFilter.class));
+        JwtDecoder decoder = keycloakTokens.getIfAvailable();
+        if (decoder != null) {
+            // profile oauth2: only access tokens of Keycloak
+            http.oauth2ResourceServer(server -> server.authenticationEntryPoint(UNAUTHORIZED)
+                    .jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(new KeycloakAuthenticationConverter())));
+            http.addFilterAfter(auditLogFilter, BearerTokenAuthenticationFilter.class);
+        } else {
+            http.addFilterBefore(authTokenFilter.getObject(), UsernamePasswordAuthenticationFilter.class);
+            http.addFilterAfter(auditLogFilter, AuthTokenFilter.class);
+        }
         return http.build();
     }
 
@@ -69,7 +90,7 @@ public class SecurityConfig {
         config.setAllowedOriginPatterns(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id", "X-Read-Side"));
-        config.setExposedHeaders(List.of("X-Instance", "X-Request-Id", "X-Data-Source",
+        config.setExposedHeaders(List.of("X-Instance", "X-Version", "X-Request-Id", "X-Data-Source",
                 "X-Partial-Result", "X-Unreachable-Peers", "X-Stored-On", "X-Replicas", "Location", "Retry-After",
                 "X-Read-Side", "X-Read-Model", "X-Read-Model-Updated"));
         config.setMaxAge(3600L);

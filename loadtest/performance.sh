@@ -11,6 +11,8 @@
 # your normal setup is up; everything (including its databases) is removed at the end.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ -f .env ]] || { echo "No .env: run ./scripts/generate-dev-secrets.sh first."; exit 1; }
+DEMO_USER_PASSWORD="$(sed -n 's/^DEMO_USER_PASSWORD=//p' .env)"
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows: don't rewrite /scripts paths
 
 MODE="${1:-}"
@@ -28,6 +30,7 @@ k6() {   # $1 = script, $2 = duration, $3 = virtual users (optional, default 5)
   docker run --rm --network "${PROJECT}_default" \
     -v "$(pwd -W 2>/dev/null || pwd)/loadtest:/scripts" \
     -e DURATION="$2" -e VUS="${3:-5}" -e LB="$LB_URL" \
+    -e DEMO_USER_PASSWORD="$DEMO_USER_PASSWORD" \
     grafana/k6:latest run --quiet "/scripts/$1"
 }
 

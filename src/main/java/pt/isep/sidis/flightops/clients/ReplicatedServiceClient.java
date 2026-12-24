@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import pt.isep.sidis.flightops.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.flightops.common.exceptions.ServiceUnavailableException;
-import pt.isep.sidis.flightops.common.security.JwtUtils;
+import pt.isep.sidis.flightops.common.security.ServiceTokens;
 import pt.isep.sidis.flightops.common.tracing.RequestIdPropagation;
 import pt.isep.sidis.flightops.resilience.CircuitOpenException;
 import pt.isep.sidis.flightops.resilience.EndpointHealth;
@@ -32,10 +32,8 @@ public abstract class ReplicatedServiceClient {
 
     private static final Logger log = LoggerFactory.getLogger(ReplicatedServiceClient.class);
 
-    public static final String CALLER_NAME = "flight-operations-service";
-
     private final List<Instance> instances = new ArrayList<>();
-    private final JwtUtils jwtUtils;
+    private final ServiceTokens tokens;
     private final ResilientCaller caller;
     private final String targetName;
     private final AtomicInteger next = new AtomicInteger();
@@ -43,11 +41,11 @@ public abstract class ReplicatedServiceClient {
     private record Instance(EndpointHealth health, RestClient client) {
     }
 
-    protected ReplicatedServiceClient(String targetName, List<String> baseUrls, JwtUtils jwtUtils,
+    protected ReplicatedServiceClient(String targetName, List<String> baseUrls, ServiceTokens tokens,
                                       RestClient.Builder builder, HttpClientFactory httpClientFactory, Duration timeout,
                                       HealthRegistry registry, ResilientCaller caller) {
         this.targetName = targetName;
-        this.jwtUtils = jwtUtils;
+        this.tokens = tokens;
         this.caller = caller;
         ClientHttpRequestFactory factory = httpClientFactory.create(timeout);
         for (String url : baseUrls) {
@@ -66,7 +64,7 @@ public abstract class ReplicatedServiceClient {
             Instance instance = instances.get((start + i) % instances.size());
             try {
                 return caller.call(instance.health(), true, () -> instance.client().get().uri(path, uriVariables)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtUtils.generateServiceToken(CALLER_NAME))
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer())
                         .retrieve()
                         .body(type));
             } catch (HttpClientErrorException.NotFound e) {
@@ -108,7 +106,7 @@ public abstract class ReplicatedServiceClient {
         }
         RestClient client = chosen.client();
         return caller.once(chosen.health(), () -> client.get().uri(path, uriVariables)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtUtils.generateServiceToken(CALLER_NAME))
+                .header(HttpHeaders.AUTHORIZATION, tokens.bearer())
                 .retrieve()
                 .body(type));
     }

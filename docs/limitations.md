@@ -24,8 +24,10 @@ The trade-offs accepted on purpose and what would remove each of them. They foll
 * **One broker node.** RabbitMQ is a single point of failure for the events (not for bookings or queries): while it
   is down, events wait in the outboxes and the read models rely on the sync. A 3-node cluster with quorum queues
   would remove it.
-* **The broker still accepts plain AMQP** (port 5672) for the other two services, which don't use TLS yet. Flight
-  Operations uses AMQPS (5671). Once they move, 5672 can be closed.
+* **With Docker Compose the broker still accepts plain AMQP** (port 5672), for development without certificates. On
+  Kubernetes only AMQPS (5671) is open.
+* **One saga database.** While it is down, new sagas are refused with `503`; the ones in progress wait and continue
+  afterwards ([ADR 0020](decisions/0020-one-saga-database-and-readiness.md)).
 * **Reports without a read model ask every instance** (utilization, fuel efficiency), so on the fallback path they
   don't get faster with more instances (load test in [docs/architecture.md](architecture.md#horizontal-scaling)).
   With the read model they are precomputed and local.
@@ -36,12 +38,11 @@ The trade-offs accepted on purpose and what would remove each of them. They foll
   joins or leaves, instances may disagree on an aircraft's owner (an overlap is then reported as above).
 * **Docker Compose / scripts** use a fixed list of instances: adding one needs a configuration change and restarts
   (Kubernetes discovers instances by DNS instead).
-* **Development defaults.** The JWT key, database password and encryption key have defaults in the configuration for
-  local runs; a real deployment must override them (Kubernetes takes them from Secrets). Encryption keys can be
-  versioned, but re-encrypting old data with a new key is not implemented.
+* **No key rotation.** Encryption keys can be versioned, but re-encrypting old data with a new key is not
+  implemented. The keys used until Assignment 2 are still in the Git history: they must not be used again.
 * **Events are not signed, and the services share one broker user.** The broker connection is authenticated and
-  encrypted, but a message carries no signature, and the development default is `guest` / `guest` for every
-  service (Kubernetes: one user from a Secret). Anyone with those credentials could publish a forged event. One
+  encrypted, but a message carries no signature, and every service uses the same
+  user. Anyone with those credentials could publish a forged event. One
   broker user per service, allowed to publish only its own routing keys, would remove it
   ([security.md](security.md#not-covered)).
 * **Measured on one laptop.** Latencies and throughput have no real network between the instances; they show

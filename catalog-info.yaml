@@ -1,0 +1,98 @@
+# Service catalogue (Backstage format): what this service is, who owns it, what it offers and what it needs.
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: flight-operations-service
+  title: AISafe Flight Operations Service
+  description: >
+    Flight scheduling and operational reports. Orchestrates the SFO saga (steps T1 and T4), with flights sharded by
+    aircraft over its instances and kept in two copies.
+  annotations:
+    github.com/project-slug: ImJay1527/flight-operations-service
+  links:
+    - { title: Documentation, url: https://github.com/ImJay1527/flight-operations-service/blob/main/docs/README.md }
+    - { title: SLIs and SLOs, url: https://github.com/ImJay1527/flight-operations-service/blob/main/docs/slo.md }
+  tags: [java, spring-boot, saga, cqrs, transactional-outbox, oauth2, mtls]
+spec:
+  type: service
+  lifecycle: production
+  owner: group-8-jose
+  system: aisafe-flight-management
+  providesApis: [flight-operations-api, flight-operations-events]
+  consumesApis: [aircraft-maintenance-api, airports-routes-api, airports-saga-t2-api]
+  dependsOn:
+    - component:default/aircraft-maintenance-service
+    - component:default/airports-routes-service
+    - resource:default/flightops-db
+    - resource:default/flightops-read-db
+    - resource:default/flightops-saga-db
+    - resource:default/rabbitmq
+    - resource:default/keycloak
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: flight-operations-api
+  description: External REST API. Version 3 schedules through the SFO saga; version 2 is deprecated (ADR 0017).
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group-8-jose
+  system: aisafe-flight-management
+  definition:
+    $text: ./docs/openapi.json
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: flight-operations-events
+  description: Messages on RabbitMQ (AMQP) - the flight events, and the commands and replies of the SFO saga.
+spec:
+  type: asyncapi
+  lifecycle: production
+  owner: group-8-jose
+  system: aisafe-flight-management
+  definition:
+    $text: ./docs/service-contracts.md
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: flightops-db
+  description: PostgreSQL, one per instance - the flights it holds and its outboxes
+spec: { type: database, owner: group-8-jose, system: aisafe-flight-management }
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: flightops-read-db
+  description: MongoDB, one per instance - the read model (CQRS)
+spec: { type: database, owner: group-8-jose, system: aisafe-flight-management }
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: flightops-saga-db
+  description: PostgreSQL shared by the instances - the state of the SFO sagas (ADR 0020)
+spec: { type: database, owner: group-8-jose, system: aisafe-flight-management }
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: rabbitmq
+  description: The message broker of the three services
+spec: { type: message-broker, owner: group-8-jose, system: aisafe-flight-management }
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: keycloak
+  description: Authorisation server (realm aisafe) of the three services
+spec: { type: authorization-server, owner: group-8-jose, system: aisafe-flight-management }
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: aisafe-flight-management
+  description: AISafe Flight Management System
+spec: { owner: group-8 }

@@ -1,7 +1,7 @@
 # The message broker of the whole system (AMQP): one RabbitMQ node with its own disk, so durable queues and
-# persistent messages survive a restart. Reached at rabbitmq:5671 (AMQPS, TLS 1.3: what Flight Operations uses),
-# rabbitmq:5672 (plain AMQP, for the services without TLS) and rabbitmq:15672 (management UI:
-# kubectl -n aisafe port-forward svc/rabbitmq 15672). Deployed by k8s/deploy.sh, which creates rabbitmq-secrets,
+# persistent messages survive a restart. Reached at rabbitmq:5671 (AMQPS, TLS 1.3),
+# rabbitmq:15672 (management UI: kubectl -n aisafe port-forward svc/rabbitmq 15672) and rabbitmq:15692 (metrics for
+# Prometheus: queue depth). Plain AMQP is off: every service uses TLS. Deployed by k8s/deploy.sh, which creates rabbitmq-secrets,
 # rabbitmq-certs (its certificate, from ./scripts/generate-dev-certs.sh) and rabbitmq-config (rabbitmq/tls.conf).
 # One node is a single point of failure for the events only: bookings and queries keep working while it is down
 # (the outbox keeps the events, the read models are repaired from the write side). A cluster of 3 nodes with quorum
@@ -15,9 +15,9 @@ metadata:
 spec:
   selector: { app: rabbitmq }
   ports:
-    - { name: amqp, port: 5672 }
     - { name: amqps, port: 5671 }
     - { name: management, port: 15672 }
+    - { name: metrics, port: 15692 }
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -38,9 +38,9 @@ spec:
         - name: rabbitmq
           image: rabbitmq:3-management
           ports:
-            - { name: amqp, containerPort: 5672 }
             - { name: amqps, containerPort: 5671 }
             - { name: management, containerPort: 15672 }
+            - { name: metrics, containerPort: 15692 }
           env:
             - name: RABBITMQ_DEFAULT_USER
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_USER } }
@@ -48,15 +48,21 @@ spec:
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_PASSWORD } }
           readinessProbe:
             exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
-            periodSeconds: 5
+            periodSeconds: 10
             timeoutSeconds: 10
+          livenessProbe:
+            exec: { command: ["rabbitmq-diagnostics", "-q", "check_running"] }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 15
           resources:
             requests: { cpu: 50m, memory: 256Mi }
-            limits: { memory: 512Mi }
+            limits: { cpu: "1", memory: 512Mi }
           volumeMounts:
             - { name: data, mountPath: /var/lib/rabbitmq }
             - { name: certs, mountPath: /certs, readOnly: true }
             - { name: config, mountPath: /etc/rabbitmq/conf.d/20-tls.conf, subPath: tls.conf, readOnly: true }
+            - { name: config, mountPath: /etc/rabbitmq/conf.d/30-kubernetes.conf, subPath: kubernetes.conf, readOnly: true }
       volumes:
         - name: certs
           secret: { secretName: rabbitmq-certs }

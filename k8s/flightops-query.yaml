@@ -7,8 +7,7 @@
 #
 # So they are interchangeable: a Deployment (random pod names, no stable identity) with a read database that is thrown
 # away with the pod (emptyDir), scaled on their own by their auto-scaler: reads scale without touching the writes.
-# Clients send queries to https://localhost:9444 and commands to https://localhost:9443. (Docker Compose does the
-# split in one address with nginx; a plain Kubernetes Service can't route by HTTP method.)
+# Traefik sends the GETs of Flight Operations' API to them and the commands to the command pods (route at the end).
 ---
 apiVersion: v1
 kind: Service
@@ -16,13 +15,10 @@ metadata:
   name: flightops-query
   namespace: aisafe
 spec:
-  type: LoadBalancer
   selector:
     app: flightops-query                 # not "flightops": the command Services must not pick these pods
   ports:
-    - name: https
-      port: 9444
-      targetPort: 8083
+    - { name: https, port: 8083 }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -40,6 +36,11 @@ spec:
     metadata:
       labels:
         app: flightops-query
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8083"
+        prometheus.io/scheme: https
     spec:
       enableServiceLinks: false          # see flightops.yaml (RABBITMQ_PORT)
       terminationGracePeriodSeconds: 30
@@ -62,7 +63,7 @@ spec:
             failureThreshold: 60
           resources:
             requests: { cpu: 50m, memory: 128Mi }
-            limits: { memory: 512Mi }
+            limits: { cpu: 500m, memory: 512Mi }
       containers:
         - name: flightops
           image: flightops:dev
@@ -88,14 +89,25 @@ spec:
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_USER } }
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_PASSWORD } }
+            - name: OAUTH2_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: OAUTH2_CLIENT_SECRET } }
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: JWT_SECRET } }
             - name: DATA_ENCRYPTION_KEY
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: DATA_ENCRYPTION_KEY } }
+            - name: DEMO_USER_PASSWORD
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: DEMO_USER_PASSWORD } }
             - name: JAVA_TOOL_OPTIONS
               value: "-XX:MaxRAMPercentage=75 -Dsun.net.inetaddr.ttl=5 -Dsun.net.inetaddr.negative.ttl=1"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: certs, mountPath: /certs, readOnly: true }
+            - { name: tmp, mountPath: /tmp }        # Tomcat's work directory
           # ready only after the startup sync (readmodel.ReadModelSync): it never answers from an empty read model
           startupProbe:
             httpGet: { path: /actuator/health/liveness, port: https, scheme: HTTPS }
@@ -104,7 +116,8 @@ spec:
           readinessProbe:
             httpGet: { path: /actuator/health/readiness, port: https, scheme: HTTPS }
             periodSeconds: 5
-            failureThreshold: 2
+            timeoutSeconds: 3
+            failureThreshold: 6
           livenessProbe:
             httpGet: { path: /actuator/health/liveness, port: https, scheme: HTTPS }
             periodSeconds: 10
@@ -113,6 +126,8 @@ spec:
             requests: { cpu: 250m, memory: 512Mi }
             limits: { cpu: "1", memory: 768Mi }
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: certs
           secret: { secretName: flightops-certs }
         - name: read-data
@@ -148,3 +163,20 @@ spec:
       stabilizationWindowSeconds: 120
       policies:
         - { type: Pods, value: 1, periodSeconds: 60 }
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: flightops-query
+  namespace: aisafe
+spec:
+  entryPoints: [websecure]
+  tls:
+    secretName: aisafe-edge-tls
+    options: { name: tls13 }
+  routes:
+    - kind: Rule
+      match: Method(`GET`) && PathPrefix(`/api`)
+      priority: 50                       # over the general route of edge.yaml, under the other services' (edge-system.yaml)
+      services:
+        - { name: flightops-query, port: 8083, scheme: https, serversTransport: flightops }

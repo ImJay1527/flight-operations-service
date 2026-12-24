@@ -216,7 +216,7 @@ class ReplicationIntegrationTest {
     private static String login(String baseUrl) {
         Map<?, ?> body = http.post().uri(baseUrl + "/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("username", "admin", "password", "admin123"))
+                .body(Map.of("username", "admin", "password", TestSecrets.demoUserPassword()))
                 .retrieve().body(Map.class);
         return (String) body.get("token");
     }

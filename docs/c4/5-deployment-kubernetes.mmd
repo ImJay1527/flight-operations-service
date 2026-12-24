@@ -4,106 +4,71 @@ config:
   flowchart:
     wrappingWidth: 400
 ---
-%% C4 Deployment diagram - Flight Operations on Kubernetes (Docker Desktop, k8s/). Values from k8s/*.yaml.
+%% C4 Deployment diagram - the AISafe system on k3s (k8s/deploy.sh). Values from the manifests of the three repositories.
 flowchart TB
-    browser["<b>Client machine</b><br/>[Deployment node: browser, Postman, k6]"]
-
-    subgraph NODE["Docker Desktop [Deployment node: Kubernetes v1.36, kubeadm, 1 node]"]
+    client["<b>Client machine</b><br/>[Browser, Postman]"]
+    subgraph NODE["k3s [Deployment node: Kubernetes, 1 node]"]
         direction TB
+        traefik["<b>Traefik</b><br/>[Ingress controller of k3s]<br/>https://localhost, TLS 1.3<br/>weights stable / canary"]
         subgraph NS["Namespace aisafe"]
             direction TB
-            lbsvc["<b>Service flightops</b><br/>[type LoadBalancer, https://localhost:9443]<br/><br/>Sends requests only to ready pods"]
-            headless["<b>Service flightops-peers</b><br/>[headless, publishNotReadyAddresses]<br/><br/>DNS name per pod:<br/>flightops-N.flightops-peers"]
-            hpa["<b>HorizontalPodAutoscaler</b><br/>[3 to 5 pods]<br/><br/>Adds a pod above 70 % CPU,<br/>removes one after 2 min of low load"]
-            secrets["<b>Secrets + ConfigMap</b><br/><br/>JWT key, DB password, encryption key,<br/>certificates; profiles, service URLs"]
-
-            subgraph STS["StatefulSet flightops [pods flightops-0 .. flightops-4]"]
+            subgraph STS["StatefulSet flightops [2 to 4 pods, HorizontalPodAutoscaler]"]
                 direction LR
-                subgraph POD0["Pod flightops-0"]
-                    direction TB
-                    app0["<b>Flight Operations API</b><br/>[Container: Java 21, Spring Boot]<br/>CPU 0.25-1, memory 512-768 MiB<br/>probes: startup, readiness, liveness"]
-                    pg0[("<b>Flight database</b><br/>[Container: PostgreSQL 16, sidecar]")]
-                    mg0[("<b>Read database</b><br/>[Container: MongoDB 7, sidecar]")]
-                    pvc0[("<b>Disks</b><br/>[2 PersistentVolumeClaims, 1 GiB each]")]
+                subgraph POD0["Pod flightops-0 (stable)"]
+                    app0["<b>Flight Operations API</b><br/>0.25-1 CPU, 512-768 MiB"]
+                    pg0[("<b>Flight database</b><br/>[PostgreSQL 16]")]
+                    mg0[("<b>Read database</b><br/>[MongoDB 7]")]
                 end
-                subgraph POD1["Pod flightops-1"]
-                    direction TB
+                subgraph POD1["Pod flightops-1 (last pod: the canary)"]
                     app1["<b>Flight Operations API</b>"]
                     pg1[("<b>Flight database</b>")]
                     mg1[("<b>Read database</b>")]
-                    pvc1[("<b>Disks</b>")]
-                end
-                subgraph POD2["Pod flightops-2"]
-                    direction TB
-                    app2["<b>Flight Operations API</b>"]
-                    pg2[("<b>Flight database</b>")]
-                    mg2[("<b>Read database</b>")]
-                    pvc2[("<b>Disks</b>")]
                 end
             end
-
-            others["<b>StatefulSets aircraft, airports</b><br/>[other teams' services, 1 or 3 pods each]"]
-            mq[["<b>Message broker</b><br/>[StatefulSet rabbitmq, 1 pod: RabbitMQ 3]<br/>Service rabbitmq:5671 (AMQPS), own disk (1 GiB)"]]
-
-            qsvc["<b>Service flightops-query</b><br/>[type LoadBalancer, https://localhost:9444]<br/>optional: QUERY_INSTANCES=2"]
-            qhpa["<b>HorizontalPodAutoscaler</b><br/>[2 to 4 query pods]"]
-            subgraph QDEP["Deployment flightops-query [optional; any pod name]"]
-                direction TB
-                subgraph QPOD["Pod flightops-query-..."]
-                    direction TB
-                    qapp["<b>Flight Operations, query instance</b><br/>[Container: same image, profile query]<br/>queries only, not a member,<br/>no write database"]
-                    qmg[("<b>Read database</b><br/>[Container: MongoDB 7, sidecar]<br/>emptyDir: rebuilt at every start")]
-                end
-            end
+            saga[("<b>flightops-saga-db</b><br/>[StatefulSet: PostgreSQL 16]<br/>shared by the pods")]
+            aircraft["<b>aircraft-maintenance-service</b><br/>[Deployment, 2 pods]"]
+            adb[("<b>aircraft-db</b><br/>[PostgreSQL 16: event store]")]
+            ardb[("<b>aircraft-read-db</b><br/>[MongoDB 7: projections]")]
+            airports["<b>airports-routes-service</b><br/>[Deployment, 2 pods]"]
+            pdb[("<b>airports-db</b><br/>[PostgreSQL 16]")]
+            mq[["<b>rabbitmq</b><br/>[StatefulSet, 1 pod]<br/>AMQPS 5671"]]
+            kc["<b>keycloak</b><br/>[Deployment, 1 pod]<br/>realm aisafe"]
+            obs["<b>Prometheus, Grafana,<br/>Loki, Jaeger</b><br/>[1 pod each]"]
+            cfg["<b>ConfigMaps and Secrets</b><br/>made by deploy.sh<br/>from .env and certs/"]
         end
-        ms["<b>metrics-server</b><br/>[kube-system]<br/><br/>CPU of every container"]
     end
 
-    browser -->|"HTTPS (TLS 1.3)"| lbsvc
-    lbsvc --> app0
-    lbsvc --> app1
-    lbsvc --> app2
-    app0 -->|"commands, localhost:5432"| pg0
-    app0 -->|"queries, localhost:27017"| mg0
-    pg0 --- pvc0
-    mg0 --- pvc0
-    app1 --> pg1
-    app1 --> mg1
-    pg1 --- pvc1
-    mg1 --- pvc1
-    app2 --> pg2
-    app2 --> mg2
-    pg2 --- pvc2
-    mg2 --- pvc2
-    app0 <-->|"HTTPS /internal/**"| app1
-    app1 <-->|"HTTPS /internal/**"| app2
-    app0 -.->|"who exists? every 5 s"| headless
-    hpa -->|"scales"| STS
-    hpa -->|"reads CPU"| ms
-    secrets -.-> STS
-    app2 -->|"REST, service JWT"| others
-    app0 <-->|"AMQPS events"| mq
-    app1 <--> mq
-    app2 <--> mq
-    mq --> others
-    browser -->|"queries"| qsvc
-    qsvc --> qapp
-    qapp -->|"localhost:27017"| qmg
-    mq -->|"flight.* events"| qapp
-    qapp -.->|"startup sync, write-side fallback<br/>HTTPS /internal/**"| app1
-    qhpa -->|"scales"| QDEP
+    client -->|"HTTPS"| traefik
+    traefik -->|"HTTPS"| app0
+    traefik -->|"HTTPS"| app1
+    traefik -->|"HTTPS"| aircraft
+    traefik -->|"HTTPS"| airports
+    traefik -->|"tokens"| kc
+    app0 --- pg0
+    app0 --- mg0
+    app1 --- pg1
+    app1 --- mg1
+    app0 <-->|"mTLS /internal"| app1
+    STS --> saga
+    STS -->|"mTLS"| aircraft
+    STS -->|"mTLS"| airports
+    aircraft --> adb
+    aircraft --> ardb
+    airports --> pdb
+    STS <-->|"AMQPS"| mq
+    aircraft <-->|"AMQPS"| mq
+    airports <-->|"AMQPS"| mq
+    obs -.->|"metrics, logs, traces<br/>of every pod"| STS
+    cfg -.-> STS
 
     classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
     classDef infra fill:#ffffff,stroke:#666666,color:#000000
     classDef external fill:#999999,stroke:#6b6b6b,color:#ffffff
-    class app0,app1,app2,pg0,pg1,pg2,mg0,mg1,mg2,mq,qapp,qmg container
-    class lbsvc,headless,hpa,secrets,ms,pvc0,pvc1,pvc2,browser,qsvc,qhpa infra
-    class others external
+    class app0,app1,pg0,pg1,mg0,mg1,saga container
+    class client,traefik,mq,kc,obs,cfg infra
+    class aircraft,airports,adb,ardb,pdb external
     style NODE fill:#f4f4f4,stroke:#444444
     style NS fill:#fbfbfb,stroke:#888888,stroke-dasharray:6 4
     style STS fill:#eef4fb,stroke:#5d82a8
     style POD0 fill:#ffffff,stroke:#5d82a8
     style POD1 fill:#ffffff,stroke:#5d82a8
-    style POD2 fill:#ffffff,stroke:#5d82a8
-    style QDEP fill:#eef4fb,stroke:#5d82a8,stroke-dasharray:6 4
-    style QPOD fill:#ffffff,stroke:#5d82a8

@@ -19,6 +19,7 @@ import pt.isep.sidis.flightops.repositories.AircraftCopyRepository;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -99,6 +100,19 @@ public class LocalAircraftCopy implements AircraftDirectory {
         }));
     }
 
+    /** Another instance's copy (replication.ReferenceCopySync). False unless it is newer than the one here. */
+    public boolean fromPeer(AircraftInfo aircraft, Instant asOf) {
+        // the same age changes nothing: it would look freshly read, and never be read from the REST API again
+        boolean newer = copies.findById(aircraft.registrationNumber().toUpperCase())
+                .map(copy -> copy.getAsOf().isBefore(asOf)).orElse(true);
+        return newer && keep(aircraft, asOf, "peer");
+    }
+
+    /** Every copy here, for the other instances. */
+    public List<ReferenceCopies.Aircraft> all() {
+        return copies.findAll().stream().map(c -> new ReferenceCopies.Aircraft(info(c), c.getAsOf())).toList();
+    }
+
     public long size() {
         return copies.count();
     }
@@ -106,7 +120,7 @@ public class LocalAircraftCopy implements AircraftDirectory {
     /**
      * In a transaction of its own, so a booking that fails (and rolls back) still keeps what it read. Two writers at
      * once (a booking and an event): the second one fails on the version or the key; an event is then retried by the
-     * listener, a REST read is simply not kept.
+     * listener, a REST read or a peer's copy is simply not kept.
      */
     private boolean keep(AircraftInfo aircraft, Instant at, String source) {
         try {
@@ -125,7 +139,7 @@ public class LocalAircraftCopy implements AircraftDirectory {
             if ("event".equals(source)) {
                 throw e;
             }
-            log.debug("Aircraft {} changed while it was read from the REST API: not kept", aircraft.registrationNumber());
+            log.debug("Aircraft {} changed meanwhile: not kept", aircraft.registrationNumber());
             return false;
         }
     }

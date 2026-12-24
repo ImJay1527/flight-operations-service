@@ -22,7 +22,7 @@ public abstract class ReferenceCopy {
 
     private Instant asOf;
     private Instant updatedAt;
-    private String source;      // event | rest
+    private String source;      // event | rest | peer
 
     @Version
     private long version;

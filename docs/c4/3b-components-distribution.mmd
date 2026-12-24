@@ -20,7 +20,7 @@ flowchart TB
         store["<b>ReplicaStore</b><br/>[Component: replication]<br/><br/>Applies a copy only if its revision is<br/>newer; logs overlapping bookings<br/>as REPLICATION CONFLICT"]
         sync["<b>ReplicaSync</b><br/>[Component: replication]<br/><br/>Catch-up at startup and every 60 s;<br/>on Kubernetes also when instances join<br/>or leave, and 1 s after a new one<br/>answers: catch-up + hand-off"]
         peerClient["<b>PeerClient</b><br/>[Component: peers]<br/><br/>Calls the current peers: one by one<br/>(single flight) or all in parallel (lists)"]
-        resilience["<b>Resilience</b><br/>[Component: resilience]<br/><br/>Timeouts, retry with backoff + jitter,<br/>circuit breaker per instance,<br/>health check every 5 s"]
+        resilience["<b>Resilience</b><br/>[Component: resilience]<br/><br/>Timeouts, retry with backoff + jitter,<br/>circuit breaker per instance,<br/>health check every 3 s"]
         repos["<b>Repositories</b><br/>[Component: repositories]"]
     end
 

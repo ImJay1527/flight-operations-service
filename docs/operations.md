@@ -7,7 +7,7 @@ data (write database, read database, message broker).
 
 ## Monitoring (PL3 p.19)
 
-**Dashboard:** open `/dashboard` on any instance or on the load balancer (https://localhost:9443/dashboard on
+**Dashboard:** open `/dashboard` on any instance or on the load balancer (https://localhost/dashboard on
 Kubernetes, https://localhost:8443/dashboard with docker-compose) and sign in (e.g. `admin`). It refreshes every 2 s
 and shows every instance (health, CPU, memory, requests per second, flights as owner / backup, copies waiting, its
 view of the peers), where each aircraft's flights are stored, the instances that joined or left (Kubernetes) and the
@@ -38,6 +38,39 @@ Recorded with Micrometer (`common.metrics.FlightOpsMetrics`): timers `flightops.
 `flightops.remote.calls` (tags `group`, `target`, `outcome`), gauge `flightops.remote.healthy`, plus Spring Boot's
 `http.server.requests`. Raw values: `GET /actuator/metrics/flightops.lookups?tag=source:forwarded` (ADMIN).
 The Postman folder "06 Monitoring" checks all of it.
+
+## Dead letters: inspect and reprocess
+
+A message ends in a dead-letter queue when it failed 3 times, cannot be read, or waited in its queue too long.
+
+| Queue | Messages |
+|---|---|
+| `flight.events.dlq` | events of the three services, for the read model and the local copies |
+| `saga.sfo.replies.dlq` | replies of T2 and T3 |
+| `saga.sfo.flight-cancelled.dlq` | cancelled flights whose reservations must be released |
+
+An administrator (role `ADMIN`) does this, on any instance:
+
+1. **Notice.** `messaging.deadLetters` in `/api/cluster/health` or the dashboard, or the queue depth in Grafana.
+2. **Inspect.** The messages stay in the queue. Each one shows its original queue, the reason and how many times it
+   ended here:
+
+   ```bash
+   curl -H "Authorization: Bearer $TOKEN" https://localhost/api/v3/admin/dead-letters/saga.sfo.replies.dlq
+   ```
+3. **Fix the cause.** Otherwise the message fails again and comes back.
+4. **Reprocess.** Each message goes back to the queue it came from, and leaves the dead-letter queue only after the
+   broker confirmed it:
+
+   ```bash
+   curl -X POST -H "Authorization: Bearer $TOKEN" \
+     https://localhost/api/v3/admin/dead-letters/saga.sfo.replies.dlq/reprocess
+   # {"queue":"saga.sfo.replies.dlq","reprocessed":1,"left":0}
+   ```
+
+   `left` counts the messages of queues that no longer exist (an instance removed for good): they stay.
+
+Repeating this is safe: the consumers ignore what they have already handled.
 
 ## Data stores
 
@@ -75,7 +108,7 @@ Each instance also has **its own MongoDB**, the read model of CQRS (see [CQRS](a
 
 * Started with the PostgreSQL containers (`docker compose up`, `./scripts/run-local.sh`). It can always be rebuilt
   from the write side: `docker compose down -v` (or deleting one volume) loses nothing the write databases don't have.
-* Look inside: `docker compose exec flightops-read-db-1 mongosh -u flightops -p flightops --authenticationDatabase admin flightops_read`,
+* Look inside: `docker compose exec flightops-read-db-1 mongosh -u flightops -p "$READ_DB_PASSWORD" --authenticationDatabase admin flightops_read`,
   then e.g. `db.flights.countDocuments()`, `db.aircraft_stats.findOne()` (registration, model and airports are
   encrypted, as in PostgreSQL).
 
@@ -83,7 +116,7 @@ Each instance also has **its own MongoDB**, the read model of CQRS (see [CQRS](a
 
 One RabbitMQ for the whole system (see [Messaging](architecture.md#messaging-assignment-2)): container `rabbitmq`, AMQPS (TLS 1.3)
 on 5671 when the dev certificates exist (`rabbitmq/tls.conf`), plain AMQP on 5672 for the services without TLS,
-management UI on http://localhost:15672 (`guest` / `guest`; `RABBITMQ_USER` / `RABBITMQ_PASSWORD` override them),
+management UI on http://localhost:15672 (`RABBITMQ_USER` / `RABBITMQ_PASSWORD` in `.env`),
 data in the Docker volume `rabbitmq-data`. Started with the databases (`docker compose up`, `./scripts/run-local.sh`).
 Each instance's events wait in its table `event_outbox` until the broker confirms them. With the `tls` profile the
 instances connect on 5671 (AMQPS); without it (`run-local.sh` without `--tls`) on 5672. RabbitMQ's UI shows it per

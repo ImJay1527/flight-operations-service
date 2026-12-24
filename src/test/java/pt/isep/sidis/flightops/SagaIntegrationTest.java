@@ -90,9 +90,7 @@ class SagaIntegrationTest {
         String cluster = "instance1=" + url1 + ",instance2=" + url2;
         instance1 = instance("instance1", port1, cluster);
         instance2 = instance("instance2", port2, cluster);
-        Map<?, ?> login = http.post().uri(url1 + "/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("username", "atcc", "password", "atcc123")).retrieve().body(Map.class);
-        token = (String) login.get("token");
+        token = login("atcc");
     }
 
     private static ConfigurableApplicationContext instance(String profile, int port, String cluster) {
@@ -195,7 +193,45 @@ class SagaIntegrationTest {
         assertThat(commandsFor(saga)).containsExactly("ReserveSlot");
     }
 
+    @Test
+    void aReplyThatCannotBeReadIsInspectedAndSentBackByAnAdministrator() {
+        new RabbitTemplate(connection).convertAndSend(EXCHANGE.getName(), "saga.sfo.t2.reply",
+                "not a reply".getBytes(StandardCharsets.UTF_8));
+        String deadLetters = url1 + "/api/v3/admin/dead-letters/saga.sfo.replies.dlq";
+        String admin = login("admin");
+
+        await(() -> read(deadLetters, admin).size() == 1);
+        JsonNode letter = read(deadLetters, admin).get(0);   // looking at it does not take it out
+        assertThat(letter.get("originalQueue").asText()).isEqualTo("saga.sfo.replies");
+        assertThat(letter.get("routingKey").asText()).isEqualTo("saga.sfo.t2.reply");
+        assertThat(letter.get("payload").asText()).isEqualTo("not a reply");
+
+        // still unreadable, so it is refused again: the second death shows that it went through its queue
+        JsonNode result = http.post().uri(deadLetters + "/reprocess")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + admin).retrieve().body(JsonNode.class);
+        assertThat(result.get("reprocessed").asInt()).isEqualTo(1);
+        await(() -> read(deadLetters, admin).path(0).path("deaths").asInt() == 2);
+
+        assertThat(status(deadLetters, token)).as("atcc").isEqualTo(403);
+        assertThat(status(url1 + "/api/v3/admin/dead-letters/saga.sfo.t2.commands", admin)).as("not ours").isEqualTo(404);
+    }
+
     // ---------- helpers ----------
+
+    private static String login(String user) {
+        return (String) http.post().uri(url1 + "/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("username", user, "password", TestSecrets.demoUserPassword())).retrieve().body(Map.class)
+                .get("token");
+    }
+
+    private static JsonNode read(String url, String bearer) {
+        return http.get().uri(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer).retrieve().body(JsonNode.class);
+    }
+
+    private static int status(String url, String bearer) {
+        return http.get().uri(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer).retrieve().toBodilessEntity()
+                .getStatusCode().value();
+    }
 
     private record Saga(String sagaId, String flightNumber) {
     }

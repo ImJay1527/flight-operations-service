@@ -68,6 +68,8 @@ public record SagaCommand(String eventId, String routingKey, String payload) {
         body.put("eventId", UUID.randomUUID().toString());
         body.put("step", step);
         body.put("action", action);
+        // for the audit trail of the participants: the user whose request started the saga
+        body.put("requestedBy", saga.startedBy());
         return body;
     }
 

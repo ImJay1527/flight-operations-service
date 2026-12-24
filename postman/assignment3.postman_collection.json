@@ -1,0 +1,914 @@
+{
+  "info": {
+    "name": "AISafe - Assignment 3 (whole system)",
+    "description": "The SFO saga through the three real services, with Keycloak tokens. For the system deployed by k8s/deploy.sh. Set demoPassword to DEMO_USER_PASSWORD of the .env file.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 Identity (Keycloak)",
+      "item": [
+        {
+          "name": "Token of planner.user (Keycloak)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with an access token', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('plannerToken', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-public-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "planner.user"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Token of auditor.user (Keycloak)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 with an access token', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.collectionVariables.set('auditorToken', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{keycloak}}/realms/aisafe/protocol/openid-connect/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "aisafe-public-cli"
+                },
+                {
+                  "key": "username",
+                  "value": "auditor.user"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "No token -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/flight-operations?aircraft=CS-TPA",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "A token that was changed -> 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const parts = pm.collectionVariables.get('plannerToken').split('.');",
+                  "parts[1] = parts[1].slice(0, 20) + (parts[1][20] === 'A' ? 'B' : 'A') + parts[1].slice(21);",
+                  "pm.collectionVariables.set('badToken', parts.join('.'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/flight-operations?aircraft=CS-TPA",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{badToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "The auditor reads -> 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/flight-operations?aircraft=CS-TPA",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{auditorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "The auditor does not schedule -> 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v3/flight-operations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{auditorToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routeId\": \"route-opo-lis\",\n  \"aircraftRegistration\": \"CS-TPA\",\n  \"scheduledDeparture\": \"2030-01-15T10:00:00Z\",\n  \"scheduledArrival\": \"2030-01-15T11:00:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "/internal is not reachable from outside",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refused', () => pm.expect(pm.response.code).to.be.oneOf([401, 403, 404]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/internal/flights",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Saga: success (T1, T2, T3, T4)",
+      "item": [
+        {
+          "name": "Schedule CS-TPA on route-opo-lis",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted: T1 done, the saga goes on', () => pm.response.to.have.status(202));",
+                  "const saga = pm.response.json();",
+                  "pm.collectionVariables.set('sagaId', saga.sagaId);",
+                  "pm.collectionVariables.set('flight', saga.flightNumber);",
+                  "pm.collectionVariables.set('polls', '0');",
+                  "pm.test('Location is the state of the saga', () =>",
+                  "  pm.expect(pm.response.headers.get('Location')).to.include('/api/v3/sagas/' + saga.sagaId));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// a random day in the next years, so that the collection can run again on the same database",
+                  "const day = new Date(Date.now() + (30 + Math.floor(Math.random() * 900)) * 86400000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('day', day);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v3/flight-operations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routeId\": \"route-opo-lis\",\n  \"aircraftRegistration\": \"CS-TPA\",\n  \"scheduledDeparture\": \"{{day}}T10:00:00Z\",\n  \"scheduledArrival\": \"{{day}}T11:00:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "The saga ends SCHEDULED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const saga = pm.response.json();",
+                  "const polls = Number(pm.collectionVariables.get('polls')) + 1;",
+                  "pm.collectionVariables.set('polls', String(polls));",
+                  "if (pm.response.code === 200 && !saga.finished && polls < 40) {",
+                  "  pm.execution.setNextRequest(pm.info.requestId);   // ask again in 1 s",
+                  "} else {",
+                  "  console.log(saga.state, saga.reason, (saga.steps || []).map(s => s.entry));",
+                  "  const steps = (saga.steps || []).map(s => s.entry).join('\\n');",
+                  "  pm.test('the saga ends SCHEDULED', () => pm.expect(saga.state, saga.reason).to.eql('SCHEDULED'));",
+                  "  pm.test('T2, T3 and T4 were done', () => {",
+                  "    pm.expect(steps).to.include('T2 RESERVED');",
+                  "    pm.expect(steps).to.include('T3 RESERVED');",
+                  "    pm.expect(steps).to.include('T4 done');",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1000);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/sagas/{{sagaId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "The flight is SCHEDULED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json();",
+                  "pm.test('the flight is SCHEDULED', () => pm.expect(f.status).to.eql('SCHEDULED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/flight-operations/{{flight}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Aircraft & Maintenance: the reservation is in the event store",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('an event about this flight', () => pm.expect(pm.response.text()).to.include(pm.collectionVariables.get('flight')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/aircraft/CS-TPA/events",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{auditorToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Saga: T3 refuses, T2 and T1 are compensated",
+      "item": [
+        {
+          "name": "Schedule CS-TPA 34 minutes after it lands (T1 asks for 30, T3 for 38)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted: T1 done, the saga goes on', () => pm.response.to.have.status(202));",
+                  "const saga = pm.response.json();",
+                  "pm.collectionVariables.set('sagaId', saga.sagaId);",
+                  "pm.collectionVariables.set('flight', saga.flightNumber);",
+                  "pm.collectionVariables.set('polls', '0');",
+                  "pm.test('Location is the state of the saga', () =>",
+                  "  pm.expect(pm.response.headers.get('Location')).to.include('/api/v3/sagas/' + saga.sagaId));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v3/flight-operations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routeId\": \"route-opo-lis\",\n  \"aircraftRegistration\": \"CS-TPA\",\n  \"scheduledDeparture\": \"{{day}}T11:34:00Z\",\n  \"scheduledArrival\": \"{{day}}T12:34:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "The saga ends REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const saga = pm.response.json();",
+                  "const polls = Number(pm.collectionVariables.get('polls')) + 1;",
+                  "pm.collectionVariables.set('polls', String(polls));",
+                  "if (pm.response.code === 200 && !saga.finished && polls < 40) {",
+                  "  pm.execution.setNextRequest(pm.info.requestId);   // ask again in 1 s",
+                  "} else {",
+                  "  console.log(saga.state, saga.reason, (saga.steps || []).map(s => s.entry));",
+                  "  const steps = (saga.steps || []).map(s => s.entry).join('\\n');",
+                  "  pm.test('the saga ends REJECTED', () => pm.expect(saga.state, saga.reason).to.eql('REJECTED'));",
+                  "  pm.test('refused by T3, then T2 and T1 compensated in this order', () => {",
+                  "    pm.expect(saga.reason).to.include('T3 rejected');",
+                  "    pm.expect(steps).to.include('T2 compensated');",
+                  "    pm.expect(steps.indexOf('T1 compensated')).to.be.above(steps.indexOf('T2 compensated'));",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1000);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/sagas/{{sagaId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "The flight is REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json();",
+                  "pm.test('the flight is REJECTED', () => pm.expect(f.status).to.eql('REJECTED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/flight-operations/{{flight}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Saga: rule R2 refuses in T2, T1 is compensated",
+      "item": [
+        {
+          "name": "Schedule CS-TPC to Horta (runway of 1700 m, the A320neo needs 2100 m)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted: T1 done, the saga goes on', () => pm.response.to.have.status(202));",
+                  "const saga = pm.response.json();",
+                  "pm.collectionVariables.set('sagaId', saga.sagaId);",
+                  "pm.collectionVariables.set('flight', saga.flightNumber);",
+                  "pm.collectionVariables.set('polls', '0');",
+                  "pm.test('Location is the state of the saga', () =>",
+                  "  pm.expect(pm.response.headers.get('Location')).to.include('/api/v3/sagas/' + saga.sagaId));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// a random day in the next years, so that the collection can run again on the same database",
+                  "const day = new Date(Date.now() + (30 + Math.floor(Math.random() * 900)) * 86400000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('day', day);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v3/flight-operations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routeId\": \"route-lis-hor\",\n  \"aircraftRegistration\": \"CS-TPC\",\n  \"scheduledDeparture\": \"{{day}}T10:00:00Z\",\n  \"scheduledArrival\": \"{{day}}T13:00:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "The saga ends REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const saga = pm.response.json();",
+                  "const polls = Number(pm.collectionVariables.get('polls')) + 1;",
+                  "pm.collectionVariables.set('polls', String(polls));",
+                  "if (pm.response.code === 200 && !saga.finished && polls < 40) {",
+                  "  pm.execution.setNextRequest(pm.info.requestId);   // ask again in 1 s",
+                  "} else {",
+                  "  console.log(saga.state, saga.reason, (saga.steps || []).map(s => s.entry));",
+                  "  const steps = (saga.steps || []).map(s => s.entry).join('\\n');",
+                  "  pm.test('the saga ends REJECTED', () => pm.expect(saga.state, saga.reason).to.eql('REJECTED'));",
+                  "  pm.test('refused by T2: nothing was asked of T3', () => {",
+                  "    pm.expect(saga.reason).to.include('T2 rejected');",
+                  "    pm.expect(steps).to.not.include('T3');",
+                  "    pm.expect(steps).to.include('T1 compensated');",
+                  "  });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1000);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/sagas/{{sagaId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "The flight is REJECTED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json();",
+                  "pm.test('the flight is REJECTED', () => pm.expect(f.status).to.eql('REJECTED'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/flight-operations/{{flight}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Variant A0: scheduled and estimated departure",
+      "item": [
+        {
+          "name": "Schedule CS-TPF",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('202 Accepted: T1 done, the saga goes on', () => pm.response.to.have.status(202));",
+                  "const saga = pm.response.json();",
+                  "pm.collectionVariables.set('sagaId', saga.sagaId);",
+                  "pm.collectionVariables.set('flight', saga.flightNumber);",
+                  "pm.collectionVariables.set('polls', '0');",
+                  "pm.test('Location is the state of the saga', () =>",
+                  "  pm.expect(pm.response.headers.get('Location')).to.include('/api/v3/sagas/' + saga.sagaId));"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// a random day in the next years, so that the collection can run again on the same database",
+                  "const day = new Date(Date.now() + (30 + Math.floor(Math.random() * 900)) * 86400000).toISOString().slice(0, 10);",
+                  "pm.collectionVariables.set('day', day);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v3/flight-operations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routeId\": \"route-opo-lis\",\n  \"aircraftRegistration\": \"CS-TPF\",\n  \"scheduledDeparture\": \"{{day}}T10:00:00Z\",\n  \"scheduledArrival\": \"{{day}}T11:00:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "The saga ends SCHEDULED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const saga = pm.response.json();",
+                  "const polls = Number(pm.collectionVariables.get('polls')) + 1;",
+                  "pm.collectionVariables.set('polls', String(polls));",
+                  "if (pm.response.code === 200 && !saga.finished && polls < 40) {",
+                  "  pm.execution.setNextRequest(pm.info.requestId);   // ask again in 1 s",
+                  "} else {",
+                  "  console.log(saga.state, saga.reason, (saga.steps || []).map(s => s.entry));",
+                  "  const steps = (saga.steps || []).map(s => s.entry).join('\\n');",
+                  "  pm.test('the saga ends SCHEDULED', () => pm.expect(saga.state, saga.reason).to.eql('SCHEDULED'));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 1000);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v3/sagas/{{sagaId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "A delay: new estimated departure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const f = pm.response.json(), day = pm.collectionVariables.get('day');",
+                  "pm.test('the estimate changed, the scheduled departure did not', () => {",
+                  "  pm.expect(new Date(f.estimatedDeparture).toISOString()).to.eql(day + 'T10:25:00.000Z');",
+                  "  pm.expect(new Date(f.scheduledDeparture).toISOString()).to.eql(day + 'T10:00:00.000Z');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v3/flight-operations/{{flight}}/estimated-departure",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estimatedDeparture\": \"{{day}}T10:25:00Z\"\n}"
+            }
+          }
+        },
+        {
+          "name": "An estimate before the scheduled departure -> 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/v3/flight-operations/{{flight}}/estimated-departure",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{plannerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estimatedDeparture\": \"{{day}}T09:00:00Z\"\n}"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://localhost"
+    },
+    {
+      "key": "keycloak",
+      "value": "https://localhost"
+    },
+    {
+      "key": "demoPassword",
+      "value": ""
+    }
+  ]
+}

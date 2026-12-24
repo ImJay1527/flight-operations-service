@@ -1,5 +1,6 @@
 package pt.isep.sidis.flightops.readmodel;
 
+import pt.isep.sidis.flightops.TestSecrets;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import org.bson.Document;
@@ -50,7 +51,7 @@ class MongoReadModelTest {
     @BeforeEach
     void freshDatabase() {
         mongo = new MongoTemplate(client, "read_" + UUID.randomUUID().toString().replace("-", ""));
-        readModel = new MongoReadModel(mongo, new FieldEncryption("9BvH3kXoOq3m1o9mJmPFjB6m4cO1kz3Hqk2iY7G1M8o="));
+        readModel = new MongoReadModel(mongo, new FieldEncryption(TestSecrets.dataEncryptionKey()));
     }
 
     private FlightView flight(String number, String registration, String route, String origin, LocalDateTime departure,

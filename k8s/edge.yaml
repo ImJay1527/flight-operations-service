@@ -1,0 +1,70 @@
+# The entry of the system: Traefik, the ingress controller k3s brings, on https://localhost (TLS 1.3 only). It ends the
+# client's TLS and opens a new connection to a pod, whose certificate it checks against the AISafe CA.
+#
+# During a canary (k8s/canary.sh) two versions of Flight Operations run and the weights below divide the requests of
+# the clients between them. Otherwise both Services select the same pods and everything goes to "stable".
+# /internal/** has no route here, and the pods refuse it anyway: Traefik has no client certificate.
+apiVersion: v1
+kind: Service
+metadata:
+  name: flightops-stable
+  namespace: aisafe
+spec:
+  selector: { app: flightops }
+  ports:
+    - { name: https, port: 8083 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flightops-canary
+  namespace: aisafe
+spec:
+  selector: { app: flightops }
+  ports:
+    - { name: https, port: 8083 }
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: flightops
+  namespace: aisafe
+spec:
+  serverName: flightops
+  rootCAsSecrets: [aisafe-ca]
+---
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: flightops
+  namespace: aisafe
+spec:
+  weighted:
+    services:
+      - { name: flightops-stable, port: 8083, scheme: https, serversTransport: flightops, weight: 100 }
+      - { name: flightops-canary, port: 8083, scheme: https, serversTransport: flightops, weight: 0 }
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: tls13
+  namespace: aisafe
+spec:
+  minVersion: VersionTLS13
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: flightops
+  namespace: aisafe
+spec:
+  entryPoints: [websecure]
+  tls:
+    secretName: aisafe-edge-tls
+    options: { name: tls13 }
+  routes:
+    - kind: Rule
+      match: PathPrefix(`/api`) || PathPrefix(`/v3/api-docs`) || PathPrefix(`/swagger-ui`) || PathPrefix(`/dashboard`) || PathPrefix(`/actuator/health`)
+      priority: 10
+      services:
+        - { kind: TraefikService, name: flightops }
