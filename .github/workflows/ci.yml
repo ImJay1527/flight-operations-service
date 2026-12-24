@@ -127,6 +127,14 @@ jobs:
             sudo k3s kubectl -n aisafe logs "$pod" -c flightops --prefix --since=15m >> evidence/flightops.log || true
           done
           sudo k3s kubectl -n aisafe get events --sort-by=.lastTimestamp > evidence/events.txt
+          # restarts, and why each container stopped the last time (e.g. OOMKilled)
+          sudo k3s kubectl -n aisafe get pods -o json | jq -r '.items[] | .metadata.name as $pod
+            | (.status.initContainerStatuses // []) + (.status.containerStatuses // []) | .[]
+            | [$pod, .name, .restartCount, .lastState.terminated.reason, .lastState.terminated.exitCode,
+               .lastState.terminated.finishedAt] | map(. // "-") | join(" ")' > evidence/restarts.txt
+          { echo "aircraft-read-db, highest memory use in bytes, and memory events:"
+            sudo k3s kubectl -n aisafe exec aircraft-read-db-0 -- cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
+          } >> evidence/restarts.txt || true
 
       - name: Canary - a good version is promoted, a faulty one is rolled back
         if: "!cancelled() && steps.deploy.outcome == 'success'"
