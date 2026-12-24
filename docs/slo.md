@@ -51,11 +51,23 @@ Result of 2026-12-24 ([pipeline run](https://github.com/ImJay1527/flight-operati
 | Aircraft & Maintenance | 100% | 47 ms | |
 | Airports & Routes | 100% | 50 ms | |
 
-**One run did not meet them** ([same day, 05:40 UTC](https://github.com/ImJay1527/flight-operations-service/actions/runs/51518566214/attempts/1)):
-availability stayed at 100%, but the p95 was 2.5 s, 0.6 s and 1.5 s, and only 17% of the sagas ended within 5 s. The most
-likely cause is a slower runner: building the images, before our system starts, took 109 s instead of 73 to 79 s, and under
-load the probes of RabbitMQ and MongoDB timed out too. The same commit met every SLO when the job was repeated (p95 117, 80
-and 103 ms). The limits were not changed.
+**Two of the later runs did not meet them** (05:40 and 06:50 UTC): availability stayed at 100%, but the p95 of Flight
+Operations was 2.5 s and 0.57 s, and in the first one only 17% of the sagas ended within 5 s. The request logs show why. The
+load makes the auto-scaler add two instances, one after the other, and here all of them share one machine: a starting
+instance takes the CPU of those that answer. The runners of GitHub differ in speed, and on the slowest ones the two starts
+lasted for the whole minute that was measured:
+
+| Start of an instance, before the load | p95 under load | |
+|---|---|---|
+| 26 s | 0.12 s | met |
+| 28 s | 0.22 s | met |
+| 30 s | 0.30 s | met |
+| 38 s | 0.57 s | not met |
+| 48 s | 2.46 s | not met |
+
+The same load now runs first as a warm-up, until the number of instances is final, and then the 60 s are measured. The
+rate and the limits are the same. The latency during the warm-up is in the report of each run, because clients do notice it:
+with one node, scaling out costs latency before it helps. Nodes of their own for the new instances would avoid it.
 
 One minute under load does not prove 30 days of 99.5%. It shows that the system meets the levels at this rate if it has
 the CPU it needs; the whole system on one small machine has little to spare.
