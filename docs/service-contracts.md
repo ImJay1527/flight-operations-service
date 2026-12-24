@@ -206,6 +206,9 @@ sent again because its reply did not come keeps its `eventId`. The replies of T2
 the orchestrator's replicas, `saga.sfo.replies` (dead letters: `saga.sfo.replies.dlq`); a reply whose `eventId` is
 not the one of the command the saga waits for (a duplicate, or late) is ignored.
 
+Every command carries `requestedBy`, the user who scheduled the flight (from the token of that request). There is no
+token in a message, so a participant that records who caused a change (the event store of Aircraft & Maintenance) uses it.
+
 A participant that gets a command it has already handled must not change anything, but should send its reply
 again (the same `result`): the first reply may have been lost, which is why the command came again.
 
@@ -228,6 +231,7 @@ Airports consumes both commands from one queue shared by its replicas, `saga.sfo
   "eventId": "evt-5678",
   "step": "T2",
   "action": "ReserveSlot",
+  "requestedBy": "planner.user",
   "routeId": "route-opo-lis",
   "flightNumber": "TP100",
   "departure": "2026-12-22T10:00:00Z",
@@ -281,7 +285,7 @@ Aircraft consumes both commands from one queue shared by its replicas, `saga.sfo
 `saga.sfo.t3.dlq`). T3 is the pivot of the SFO saga: once it is `RESERVED` the saga only goes forward (T4), so
 `ReleaseAircraft` is never sent while a flight is being scheduled. It is sent when a scheduled flight is cancelled
 later (see "Cancelling a scheduled flight"). It carries `sagaId`, `eventId`, `step`, `action`,
-`aircraftRegistration`, `flightNumber` and `reason`.
+`requestedBy`, `aircraftRegistration`, `flightNumber` and `reason`.
 
 **Command**
 
@@ -291,6 +295,7 @@ later (see "Cancelling a scheduled flight"). It carries `sagaId`, `eventId`, `st
   "eventId": "evt-t3-1",
   "step": "T3",
   "action": "ReserveAircraft",
+  "requestedBy": "planner.user",
   "aircraftRegistration": "CS-TPA",
   "flightNumber": "TP100",
   "departure": "2026-12-22T10:00:00Z",

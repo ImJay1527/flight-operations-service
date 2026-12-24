@@ -93,6 +93,7 @@ class SfoOrchestratorTest {
         assertThat(t2.get("certificationCategory").asText()).isEqualTo("CAT_C");
         assertThat(t2.get("minRunwayLengthMeters").asInt()).isEqualTo(2100);
         assertThat(t2.get("departure").asText()).isEqualTo("2027-01-15T10:00:00Z");
+        assertThat(t2.get("requestedBy").asText()).isEqualTo("planner");
         verify(relay, atLeastOnce()).wakeUp();
     }
 

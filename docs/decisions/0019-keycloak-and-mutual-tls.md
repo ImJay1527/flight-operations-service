@@ -29,7 +29,7 @@ and this service both kept the passwords and signed the tokens. An internal call
 | Client → this service | user | the role of the user decides what is allowed |
 | This service → its other instances | service | the first instance has already checked the user; `/internal/**` must refuse users |
 | This service → Aircraft & Maintenance, Airports & Routes (REST) | service | reads data that does not depend on the user |
-| Saga commands (AMQP) | none; `requestedBy` in the message | a saga can outlive the user's token, but the audit needs to know who asked |
+| Saga commands (AMQP) | none: the broker's user and TLS | a saga can outlive the user's token; who asked for it is kept in the saga (`startedBy`) and its history |
 
 ## Alternatives considered
 
