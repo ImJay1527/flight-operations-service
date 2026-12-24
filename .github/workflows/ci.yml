@@ -110,6 +110,13 @@ jobs:
         if: "!cancelled() && steps.deploy.outcome == 'success'"
         run: python3 k8s/experiments.py airports
 
+      - name: Logs of Flight Operations during the experiments (the canary replaces the pods)
+        if: "!cancelled() && steps.deploy.outcome == 'success'"
+        run: |
+          mkdir -p evidence
+          sudo k3s kubectl -n aisafe logs -l app=flightops -c flightops --prefix --tail=-1 --since=15m > evidence/flightops.log
+          sudo k3s kubectl -n aisafe get events --sort-by=.lastTimestamp > evidence/events.txt
+
       - name: Canary - a good version is promoted, a faulty one is rolled back
         if: "!cancelled() && steps.deploy.outcome == 'success'"
         run: mkdir -p evidence && ./k8s/canary-demo.sh 2>&1 | tee evidence/canary.txt

@@ -11,6 +11,7 @@ import datetime
 import random
 import statistics
 import sys
+import threading
 import time
 
 from system import ROOT, clock, http, kubectl, now, prometheus, token
@@ -31,6 +32,28 @@ def check(what, ok, seen=''):
     note(f'- {"PASS" if ok else "**FAIL**"}: {what}' + (f' ({seen})' if seen != '' else ''))
     if not ok:
         failed.append(what)
+
+
+def pods():
+    """{pod: ready or not} of Flight Operations."""
+    rows = kubectl('get', 'pods', '-l', 'app=flightops', '-o', 'jsonpath={range .items[*]}{.metadata.name} '
+                   '{.metadata.deletionTimestamp} {.status.conditions[?(@.type=="Ready")].status}{"\\n"}{end}')
+    return {row.split()[0]: 'leaving' if len(row.split()) > 2 else 'ready' if row.endswith('True') else 'not ready'
+            for row in rows.splitlines() if row.strip()}
+
+
+def watch_pods():
+    """Notes when the auto-scaler adds or removes instances of Flight Operations: it works during the experiments too."""
+    last = None
+    while True:
+        try:
+            seen = pods()
+            if seen != last:
+                event('Flight Operations: ' + ', '.join(f'{pod} {state}' for pod, state in sorted(seen.items())))
+                last = seen
+        except Exception as error:   # the experiment goes on without this information
+            print(f'watch_pods: {error}', flush=True)
+        time.sleep(2)
 
 
 DAYS = iter(random.sample(range(40, 1400), 1300))   # every saga on its own day: they never compete
@@ -137,7 +160,11 @@ def participant():
         kubectl('wait', '--for=delete', 'pod', '-l', f'app={deployment}', '--timeout=90s')
         event('both instances stopped')
         stopped = time.time()
-        ids = [body['sagaId'] for status, _, body in (schedule(planner, aircraft) for _ in range(5)) if status == 202]
+        answers = [schedule(planner, aircraft) for _ in range(5)]
+        ids = [body['sagaId'] for status, _, body in answers if status == 202]
+        for status, _, body in answers:
+            if status != 202:
+                event(f'a saga was not accepted: {status} {body}')
         time.sleep(5)
         states = [saga(planner, i).get('state') for i in ids]
         event(f'5 sagas started: {states}')
@@ -183,6 +210,9 @@ def airports():
         c_status, c_headers, c_body = schedule(planner)
         stale = q_headers.get('X-Data-Stale')
         seen.append((phase, time.time(), q_status, stale, c_status, len(flights) if q_status == 200 else None, c_body))
+        for status, body in ((q_status, flights), (c_status, c_body)):
+            if status not in (200, 202, 503):
+                event(f'unexpected answer: {status} {body}')
         what = (q_status, stale, c_status)
         if what != last:
             event(f'query {q_status}, X-Data-Stale: {stale}'
@@ -203,7 +233,7 @@ def airports():
                 event(f'circuit breaker in Prometheus: {breaker()}')
                 alerts = {f"{r['metric']['alertname']} {r['metric']['alertstate']}" for r in prometheus('ALERTS')}
                 event(f'alerts: {", ".join(sorted(alerts)) or "none"}')
-            time.sleep(2)
+            time.sleep(1)
     finally:
         kubectl('scale', f'deployment/{deployment}', '--replicas=2')
         event('instances started again')
@@ -222,7 +252,8 @@ def airports():
     check('marked as stale (after the first 15 s, the time to notice)', all(s[3] == 'airports-routes-service' for s in settled),
           f'first mark after {next((s[1] - stopped for s in down if s[3]), -1):.0f} s')
     check('every new saga is refused with 503', all(s[4] == 503 for s in settled), f'{len(settled)} attempts')
-    check('no refused saga leaves a flight behind', len({s[5] for s in settled}) == 1)
+    counts = {s[5] for s in settled if s[5] is not None}
+    check('no refused saga leaves a flight behind', len(counts) == 1, f'flights in the answers: {sorted(counts)}')
     check('back to normal by itself', back is not None, f'{back - stopped - outage:.0f} s after starting it' if back else '')
     started = [s[6]['sagaId'] for s in seen if s[4] == 202]
     ended = finish(planner, started, 120)
@@ -235,6 +266,7 @@ def main():
     experiments = {'participant': participant, 'airports': airports}
     if len(sys.argv) != 2 or sys.argv[1] not in experiments:
         raise SystemExit(__doc__)
+    threading.Thread(target=watch_pods, daemon=True).start()
     try:
         experiments[sys.argv[1]]()
     finally:
