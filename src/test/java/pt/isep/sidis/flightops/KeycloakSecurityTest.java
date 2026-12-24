@@ -118,6 +118,7 @@ class KeycloakSecurityTest {
         call(get("/api/cluster/health"), auditor).andExpect(status().isOk());
         call(patch("/api/scheduled-flights/any/cancel"), auditor).andExpect(status().isForbidden());
         call(patch("/api/v3/flight-operations/any/cancel"), auditor).andExpect(status().isForbidden());
+        call(get("/api/v3/admin/dead-letters/flight.events.dlq"), auditor).andExpect(status().isForbidden());
     }
 
     @Test

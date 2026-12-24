@@ -39,6 +39,39 @@ Recorded with Micrometer (`common.metrics.FlightOpsMetrics`): timers `flightops.
 `http.server.requests`. Raw values: `GET /actuator/metrics/flightops.lookups?tag=source:forwarded` (ADMIN).
 The Postman folder "06 Monitoring" checks all of it.
 
+## Dead letters: inspect and reprocess
+
+A message ends in a dead-letter queue when it failed 3 times, cannot be read, or waited in its queue too long.
+
+| Queue | Messages |
+|---|---|
+| `flight.events.dlq` | events of the three services, for the read model and the local copies |
+| `saga.sfo.replies.dlq` | replies of T2 and T3 |
+| `saga.sfo.flight-cancelled.dlq` | cancelled flights whose reservations must be released |
+
+An administrator (role `ADMIN`) does this, on any instance:
+
+1. **Notice.** `messaging.deadLetters` in `/api/cluster/health` or the dashboard, or the queue depth in Grafana.
+2. **Inspect.** The messages stay in the queue. Each one shows its original queue, the reason and how many times it
+   ended here:
+
+   ```bash
+   curl -H "Authorization: Bearer $TOKEN" https://localhost/api/v3/admin/dead-letters/saga.sfo.replies.dlq
+   ```
+3. **Fix the cause.** Otherwise the message fails again and comes back.
+4. **Reprocess.** Each message goes back to the queue it came from, and leaves the dead-letter queue only after the
+   broker confirmed it:
+
+   ```bash
+   curl -X POST -H "Authorization: Bearer $TOKEN" \
+     https://localhost/api/v3/admin/dead-letters/saga.sfo.replies.dlq/reprocess
+   # {"queue":"saga.sfo.replies.dlq","reprocessed":1,"left":0}
+   ```
+
+   `left` counts the messages of queues that no longer exist (an instance removed for good): they stay.
+
+Repeating this is safe: the consumers ignore what they have already handled.
+
 ## Data stores
 
 ### Write databases (PostgreSQL)
@@ -75,7 +108,7 @@ Each instance also has **its own MongoDB**, the read model of CQRS (see [CQRS](a
 
 * Started with the PostgreSQL containers (`docker compose up`, `./scripts/run-local.sh`). It can always be rebuilt
   from the write side: `docker compose down -v` (or deleting one volume) loses nothing the write databases don't have.
-* Look inside: `docker compose exec flightops-read-db-1 mongosh -u flightops -p flightops --authenticationDatabase admin flightops_read`,
+* Look inside: `docker compose exec flightops-read-db-1 mongosh -u flightops -p "$READ_DB_PASSWORD" --authenticationDatabase admin flightops_read`,
   then e.g. `db.flights.countDocuments()`, `db.aircraft_stats.findOne()` (registration, model and airports are
   encrypted, as in PostgreSQL).
 
