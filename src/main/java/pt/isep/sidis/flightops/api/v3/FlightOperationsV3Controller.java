@@ -77,7 +77,7 @@ public class FlightOperationsV3Controller {
 
     public record SagaView(String sagaId, String flightNumber, String state, boolean finished, String reason,
                            String routeId, String aircraftRegistration, OffsetDateTime scheduledDeparture,
-                           OffsetDateTime scheduledArrival, String startedBy, Instant startedAt,
+                           OffsetDateTime scheduledArrival, String startedBy, Instant startedAt, String traceId,
                            List<SagaStep> steps) {
     }
 
@@ -169,6 +169,11 @@ public class FlightOperationsV3Controller {
                 .map(e -> new SagaStep(e.at(), e.state(), e.entry())).toList();
         return new SagaView(s.sagaId(), s.flightNumber(), s.state().name(), s.state().isFinished(), s.reason(),
                 s.routeId(), s.aircraftRegistration(), FlightOperationView.withOffset(s.departure()),
-                FlightOperationView.withOffset(s.arrival()), s.startedBy(), s.createdAt(), steps);
+                FlightOperationView.withOffset(s.arrival()), s.startedBy(), s.createdAt(), traceId(s), steps);
+    }
+
+    /** To find the saga in Jaeger. A traceparent is version-traceId-spanId-flags. */
+    private static String traceId(SfoSaga s) {
+        return s.traceparent() == null ? null : s.traceparent().split("-")[1];
     }
 }

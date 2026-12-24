@@ -39,6 +39,7 @@ public class SagaMetrics {
                 .description("From the start of an SFO saga to its end, compensations included")
                 .tag("outcome", outcome)
                 .publishPercentileHistogram()
+                .serviceLevelObjectives(Duration.ofSeconds(5))   // docs/slo.md: a bucket at exactly 5 s
                 .maximumExpectedValue(Duration.ofMinutes(2))   // a command may be sent again after 30 s
                 .register(registry);
     }
