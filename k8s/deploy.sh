@@ -155,13 +155,21 @@ deploy() {   # workload manifest
   running "$1" && RESTART+=("$1")
   sed "s#image: flightops:dev#image: $FLIGHTOPS_IMAGE#" "$2" | k apply -f - >/dev/null
 }
+# The replicas of the other two services share one database, and each one fills it at startup if it is empty. Started
+# together, both may find it empty and insert everything twice. So the first time, one replica starts alone.
+FIRST=()
+deploy_shared_db() {   # workload manifest
+  if running "$1"; then deploy "$1" "$2"; return; fi
+  sed -E 's/^( *)replicas: .*/\1replicas: 1/' "$2" | k apply -f - >/dev/null
+  FIRST+=("$1")
+}
 SERVICES=(statefulset/flightops)
 if [[ -z "$STUB" ]]; then
   k apply -f "$AIRCRAFT/k8s/configmap.yaml" -f "$AIRPORTS/k8s/configmap.yaml" >/dev/null
-  deploy deployment/aircraft-maintenance-service "$AIRCRAFT/k8s/deployment.yaml"
+  deploy_shared_db deployment/aircraft-maintenance-service "$AIRCRAFT/k8s/deployment.yaml"
   AIRPORTS_MANIFEST="$AIRPORTS/k8s/deployment.yaml"
   [[ -f "$AIRPORTS_MANIFEST" ]] || AIRPORTS_MANIFEST=k8s/airports-routes.yaml
-  deploy deployment/airports-routes-service "$AIRPORTS_MANIFEST"
+  deploy_shared_db deployment/airports-routes-service "$AIRPORTS_MANIFEST"
   SERVICES+=(deployment/aircraft-maintenance-service deployment/airports-routes-service)
 fi
 deploy statefulset/flightops k8s/flightops.yaml
@@ -181,6 +189,8 @@ for workload in "${RESTART[@]}"; do k -n "$NS" rollout restart "$workload" >/dev
 
 echo "Waiting for the services (first start: a few minutes)..."
 for workload in "${SERVICES[@]}"; do k -n "$NS" rollout status "$workload" --timeout=10m; done
+for workload in "${FIRST[@]}"; do k -n "$NS" scale "$workload" --replicas=2 >/dev/null; done
+for workload in "${FIRST[@]}"; do k -n "$NS" rollout status "$workload" --timeout=10m; done
 
 echo
 k -n "$NS" get pods
