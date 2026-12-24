@@ -73,5 +73,9 @@ reservation, before it answers, so the commands piled up in the queue. The proba
 shared with the probes that run in the same container. `k8s/deploy.sh` now gives it 768 MiB, and the pipeline keeps the
 restarts and their reason. A read database that is down should not delay a command: that change belongs to that service.
 
+Another run missed the three SLOs of Flight Operations (availability 98.13%, p95 1.5 s, no saga within 5 s). Half a minute
+before the measured minute, Kubernetes had restarted RabbitMQ: its liveness probe ran `rabbitmq-diagnostics`, which starts an
+Erlang VM each time, and with the CPU busy it did not answer within 15 s. The probes now only open the AMQPS port.
+
 One minute under load does not prove 30 days of 99.5%. It shows that the system meets the levels at this rate if it has
 the CPU it needs; the whole system on one small machine has little to spare.
