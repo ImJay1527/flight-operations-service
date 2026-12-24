@@ -43,6 +43,7 @@ public class ReplicaStore {
         if (existing != null) {
             boolean changed = existing.updateFromCopy(status, copy.revision());
             if (changed) {
+                existing.estimateFromCopy(copy.estimatedDeparture());
                 metrics.recordReplication("applied");
                 events.publishEvent(FlightChanged.learnt(FlightView.of(existing)));   // read side, after commit
             }
@@ -52,6 +53,7 @@ public class ReplicaStore {
                 copy.aircraftModel(), copy.originIata(), copy.destinationIata(), copy.distanceKm(), copy.fuelBurnRate(),
                 copy.scheduledDeparture(), copy.scheduledArrival());
         flight.restoreCopyState(status, copy.revision());
+        flight.estimateFromCopy(copy.estimatedDeparture());
         if (status.holdsAircraft()) {
             reportOverlaps(flight);
         }

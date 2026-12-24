@@ -58,6 +58,9 @@ public class ScheduledFlight {
     @Column(nullable = false)
     private LocalDateTime scheduledArrival;
 
+    /** When it is now expected to leave (API v3). Null in rows older than Assignment 3: the scheduled time. */
+    private LocalDateTime estimatedDeparture;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private FlightStatus status;
@@ -101,7 +104,38 @@ public class ScheduledFlight {
         this.fuelBurnRate = fuelBurnRate;
         this.scheduledDeparture = scheduledDeparture;
         this.scheduledArrival = scheduledArrival;
+        this.estimatedDeparture = scheduledDeparture;
         this.status = FlightStatus.SCHEDULED;
+    }
+
+    public LocalDateTime getEstimatedDeparture() {
+        return estimatedDeparture == null ? scheduledDeparture : estimatedDeparture;
+    }
+
+    /**
+     * A new estimate of the departure (a delay, or a delay that got shorter). It is information only: the scheduled
+     * times, and the time window that holds the aircraft, stay as they are. False if that already was the estimate.
+     */
+    public boolean estimateDeparture(LocalDateTime estimate) {
+        if (this.status != FlightStatus.SCHEDULED) {
+            throw new IllegalStateException("Only a scheduled flight has a new estimated departure; this one is "
+                    + status + ".");
+        }
+        if (estimate.isBefore(this.scheduledDeparture)) {
+            throw new IllegalArgumentException("A flight cannot leave before its scheduled departure ("
+                    + this.scheduledDeparture + ").");
+        }
+        if (estimate.equals(getEstimatedDeparture())) {
+            return false;
+        }
+        this.estimatedDeparture = estimate;
+        this.revision++;
+        return true;
+    }
+
+    /** The estimate of another instance's copy, once {@link #updateFromCopy} has found that copy to be newer. */
+    public void estimateFromCopy(LocalDateTime estimate) {
+        this.estimatedDeparture = estimate;
     }
 
     /** Step T1 of the SFO saga: the flight holds the aircraft but is not confirmed yet. Only before it is saved. */

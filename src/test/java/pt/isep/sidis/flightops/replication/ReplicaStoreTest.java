@@ -56,6 +56,18 @@ class ReplicaStoreTest {
     }
 
     @Test
+    void aNewerCopyAlsoBringsItsEstimatedDeparture() {
+        ScheduledFlight here = stored(copy("F-1", "SCHEDULED", 1, dep));
+        when(flights.findById("F-1")).thenReturn(Optional.of(here));
+
+        store.apply(new FlightView("F-1", "route-opo-lis", "CS-TPA", "A320neo", "OPO", "LIS", 277.0, 3.8,
+                dep, dep.plusMinutes(45), "SCHEDULED", 2, dep.plusMinutes(20)));
+
+        assertThat(here.getEstimatedDeparture()).isEqualTo(dep.plusMinutes(20));
+        assertThat(here.getScheduledDeparture()).isEqualTo(dep);
+    }
+
+    @Test
     void newerCopyReplacesTheStateHere() {
         ScheduledFlight here = stored(copy("F-1", "SCHEDULED", 1, dep));
         when(flights.findById("F-1")).thenReturn(Optional.of(here));

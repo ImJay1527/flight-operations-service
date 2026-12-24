@@ -31,6 +31,8 @@ public final class SfoSaga {
     private String pendingPayload;
     private boolean pendingSent;
     private String reason;
+    /** The trace of the request that started the saga (W3C traceparent); null without one. */
+    private String traceparent;
     private int version;
     private Instant updatedAt;
 
@@ -38,7 +40,7 @@ public final class SfoSaga {
     SfoSaga(String sagaId, String flightNumber, String routeId, String aircraftRegistration, LocalDateTime departure,
             LocalDateTime arrival, String certificationCategory, Integer minRunwayLengthMeters, String startedBy,
             Instant createdAt, SagaState state, String pendingEventId, String pendingRoutingKey, String pendingPayload,
-            boolean pendingSent, String reason, int version, Instant updatedAt) {
+            boolean pendingSent, String reason, int version, Instant updatedAt, String traceparent) {
         this.sagaId = sagaId;
         this.flightNumber = flightNumber;
         this.routeId = routeId;
@@ -57,6 +59,7 @@ public final class SfoSaga {
         this.reason = reason;
         this.version = version;
         this.updatedAt = updatedAt;
+        this.traceparent = traceparent;
     }
 
     /** A new saga, before T1. The flight number is chosen here, so a repeated T1 books nothing twice. */
@@ -66,7 +69,7 @@ public final class SfoSaga {
         Instant now = Instant.now();
         return new SfoSaga(UUID.randomUUID().toString(), UUID.randomUUID().toString(), routeId,
                 aircraftRegistration.toUpperCase(), departure, arrival, certificationCategory, minRunwayLengthMeters,
-                startedBy, now, SagaState.BOOKING_T1, null, null, null, true, null, 0, now);
+                startedBy, now, SagaState.BOOKING_T1, null, null, null, true, null, 0, now, null);
     }
 
     /** Moves to {@code next} and queues {@code command} (sent by {@link SagaCommandRelay} after the commit). */
@@ -85,6 +88,11 @@ public final class SfoSaga {
         this.pendingRoutingKey = null;
         this.pendingPayload = null;
         this.pendingSent = true;
+    }
+
+    /** Set once, before the saga is stored. */
+    void tracedBy(String traceparent) {
+        this.traceparent = traceparent;
     }
 
     void failBecause(String reason) {
@@ -115,6 +123,7 @@ public final class SfoSaga {
     public String pendingPayload() { return pendingPayload; }
     public boolean pendingSent() { return pendingSent; }
     public String reason() { return reason; }
+    public String traceparent() { return traceparent; }
     public int version() { return version; }
     public Instant updatedAt() { return updatedAt; }
 }

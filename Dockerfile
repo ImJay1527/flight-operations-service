@@ -10,5 +10,8 @@ RUN mvn -q -B package -DskipTests
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
+# not root (Assignment 3, WP5); a number, so that Kubernetes can check it (runAsNonRoot)
+RUN useradd --system --uid 10001 --no-create-home flightops
+USER 10001
 EXPOSE 8083
 ENTRYPOINT ["java", "-jar", "app.jar"]

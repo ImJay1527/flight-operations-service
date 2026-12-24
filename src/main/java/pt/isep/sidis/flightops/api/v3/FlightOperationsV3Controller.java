@@ -12,40 +12,52 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import pt.isep.sidis.flightops.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.flightops.common.exceptions.ServiceUnavailableException;
 import pt.isep.sidis.flightops.saga.SagaStore;
 import pt.isep.sidis.flightops.saga.SfoOrchestrator;
 import pt.isep.sidis.flightops.saga.SfoSaga;
+import pt.isep.sidis.flightops.services.CancelFlightCommand;
+import pt.isep.sidis.flightops.services.CompleteFlightCommand;
+import pt.isep.sidis.flightops.services.EstimateDepartureCommand;
+import pt.isep.sidis.flightops.services.FlightCommandService;
+import pt.isep.sidis.flightops.services.FlightLookup;
+import pt.isep.sidis.flightops.services.FlightQueries;
 
 import java.net.URI;
 import java.security.Principal;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * API v3 (Assignment 3): scheduling a flight operation is the SFO saga. The answer comes before the saga ends
- * (202 Accepted): the saga's state is at the Location URL.
+ * API v3 (Assignment 3). Scheduling a flight operation is the SFO saga: the answer comes before the saga ends (202
+ * Accepted), and the saga's state is at the Location URL. The representation has {@code scheduledDeparture} and
+ * {@code estimatedDeparture} instead of version 2's {@code departureTime} (variant A0, {@link FlightOperationView}).
  */
 @RestController
 @RequestMapping("/api/v3")
-@Tag(name = "Flight operations v3", description = "Scheduling through the SFO saga (Assignment 3)")
+@Tag(name = "Flight operations v3", description = "Scheduling through the SFO saga; scheduled and estimated departure")
 public class FlightOperationsV3Controller {
 
     private final ObjectProvider<SfoOrchestrator> orchestrator;
     private final ObjectProvider<SagaStore> sagas;
+    private final FlightQueries queries;
+    private final FlightCommandService commands;
 
-    public FlightOperationsV3Controller(ObjectProvider<SfoOrchestrator> orchestrator, ObjectProvider<SagaStore> sagas) {
+    public FlightOperationsV3Controller(ObjectProvider<SfoOrchestrator> orchestrator, ObjectProvider<SagaStore> sagas,
+                                        FlightQueries queries, FlightCommandService commands) {
         this.orchestrator = orchestrator;
         this.sagas = sagas;
+        this.queries = queries;
+        this.commands = commands;
     }
 
     /** Times with their UTC offset (ISO-8601), e.g. 2026-12-22T10:00:00Z or 2026-12-22T11:00:00+01:00. */
@@ -54,6 +66,9 @@ public class FlightOperationsV3Controller {
             @NotBlank String aircraftRegistration,
             @NotNull @Future OffsetDateTime scheduledDeparture,
             @NotNull @Future OffsetDateTime scheduledArrival) {
+    }
+
+    public record EstimatedDepartureRequest(@NotNull OffsetDateTime estimatedDeparture) {
     }
 
     public record SagaStep(Instant at, String state, String entry) {
@@ -82,9 +97,58 @@ public class FlightOperationsV3Controller {
         if (sfo == null) {
             throw new ServiceUnavailableException("The SFO saga needs the message broker (messaging is off here)");
         }
-        SfoSaga saga = sfo.start(request.routeId(), request.aircraftRegistration(), utc(request.scheduledDeparture()),
-                utc(request.scheduledArrival()), principal == null ? "anonymous" : principal.getName());
+        SfoSaga saga = sfo.start(request.routeId(), request.aircraftRegistration(),
+                FlightOperationView.toUtc(request.scheduledDeparture()),
+                FlightOperationView.toUtc(request.scheduledArrival()), principal == null ? "anonymous" : principal.getName());
         return ResponseEntity.accepted().location(URI.create("/api/v3/sagas/" + saga.sagaId())).body(view(saga));
+    }
+
+    @Operation(summary = "One flight operation, PENDING or REJECTED ones too")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "The flight operation; X-Data-Stale if Airports & Routes is unavailable"),
+            @ApiResponse(responseCode = "404", description = "No such flight operation"),
+            @ApiResponse(responseCode = "503", description = "Not found, but the instances that may hold it did not answer")
+    })
+    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'AUDITOR', 'ADMIN')")
+    @GetMapping("/flight-operations/{flightNumber}")
+    public ResponseEntity<FlightOperationView> byNumber(@PathVariable String flightNumber) {
+        FlightLookup lookup = queries.flight(flightNumber);
+        return ResponseEntity.ok().header("X-Data-Source", lookup.source()).body(FlightOperationView.of(lookup.flight()));
+    }
+
+    @Operation(summary = "The flight operations of an aircraft")
+    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'AUDITOR', 'ADMIN')")
+    @GetMapping("/flight-operations")
+    public List<FlightOperationView> ofAircraft(@RequestParam String aircraft) {
+        return queries.flightsOfAircraft(aircraft).stream().map(FlightOperationView::of).toList();
+    }
+
+    @Operation(summary = "New estimated departure (a delay); the scheduled times do not change")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "The flight operation with its new estimate"),
+            @ApiResponse(responseCode = "400", description = "The estimate is before the scheduled departure"),
+            @ApiResponse(responseCode = "409", description = "The flight operation is not SCHEDULED")
+    })
+    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'ADMIN')")
+    @PatchMapping("/flight-operations/{flightNumber}/estimated-departure")
+    public FlightOperationView estimateDeparture(@PathVariable String flightNumber,
+                                                 @Valid @RequestBody EstimatedDepartureRequest request) {
+        return FlightOperationView.of(commands.handle(new EstimateDepartureCommand(flightNumber,
+                FlightOperationView.toUtc(request.estimatedDeparture()))));
+    }
+
+    @Operation(summary = "Cancel a flight operation")
+    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'ADMIN')")
+    @PatchMapping("/flight-operations/{flightNumber}/cancel")
+    public FlightOperationView cancel(@PathVariable String flightNumber) {
+        return FlightOperationView.of(commands.handle(new CancelFlightCommand(flightNumber)));
+    }
+
+    @Operation(summary = "Mark a flight operation as completed (landed)")
+    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'ADMIN')")
+    @PatchMapping("/flight-operations/{flightNumber}/complete")
+    public FlightOperationView complete(@PathVariable String flightNumber) {
+        return FlightOperationView.of(commands.handle(new CompleteFlightCommand(flightNumber)));
     }
 
     @Operation(summary = "State of an SFO saga and what happened to it")
@@ -103,12 +167,7 @@ public class FlightOperationsV3Controller {
         List<SagaStep> steps = store == null ? List.of() : store.history(s.sagaId()).stream()
                 .map(e -> new SagaStep(e.at(), e.state(), e.entry())).toList();
         return new SagaView(s.sagaId(), s.flightNumber(), s.state().name(), s.state().isFinished(), s.reason(),
-                s.routeId(), s.aircraftRegistration(), s.departure().atOffset(ZoneOffset.UTC),
-                s.arrival().atOffset(ZoneOffset.UTC), s.startedBy(), s.createdAt(), steps);
-    }
-
-    /** Times are kept in UTC. */
-    private static LocalDateTime utc(OffsetDateTime t) {
-        return t.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+                s.routeId(), s.aircraftRegistration(), FlightOperationView.withOffset(s.departure()),
+                FlightOperationView.withOffset(s.arrival()), s.startedBy(), s.createdAt(), steps);
     }
 }

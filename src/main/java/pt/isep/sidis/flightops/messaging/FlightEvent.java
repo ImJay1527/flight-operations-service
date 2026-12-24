@@ -38,6 +38,7 @@ public record FlightEvent(
         double fuelBurnRate,
         LocalDateTime scheduledDeparture,
         LocalDateTime scheduledArrival,
+        LocalDateTime estimatedDeparture,
         String status,
         long revision,
         Double durationHours) {
@@ -57,7 +58,8 @@ public record FlightEvent(
                 .getBytes(StandardCharsets.UTF_8)).toString();
         return new FlightEvent(id, eventType(status), occurredAt, f.flightNumber(), f.aircraftRegistration(),
                 f.aircraftModel(), f.routeId(), f.originIata(), f.destinationIata(), f.distanceKm(), f.fuelBurnRate(),
-                f.scheduledDeparture(), f.scheduledArrival(), f.status(), f.revision(), duration);
+                f.scheduledDeparture(), f.scheduledArrival(), f.estimatedDeparture(), f.status(), f.revision(),
+                duration);
     }
 
     public static String routingKey(FlightStatus status) {
@@ -88,7 +90,7 @@ public record FlightEvent(
     public FlightView flight() {
         return new FlightView(flightNumber, routeId, registration, aircraftModel, originAirportIata,
                 destinationAirportIata, distanceKm, fuelBurnRate, scheduledDeparture, scheduledArrival, status,
-                revision);
+                revision, estimatedDeparture);
     }
 
     /** False if a field the read model needs is missing (a malformed or foreign message). */
