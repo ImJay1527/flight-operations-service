@@ -248,7 +248,7 @@ other. Every package may use `common`.
 | Data | `events` | 1 | domain events (write side -> read side) | `api.dto` |
 | Data | `api.dto` | 8 | request / response objects | `domain` |
 | Data | `domain` | 9 | entities | - |
-| Shared | `common` | 15 | crypto, exceptions, HTTP client, JWT, metrics, tracing | - |
+| Shared | `common` | 21 | crypto, exceptions, HTTP client, security, metrics, tracing | - |
 
 No package cycles: no two packages import each other.
 <!-- development-view:end -->

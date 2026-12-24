@@ -25,7 +25,7 @@ DESCRIPTION = {
     'readmodel': 'CQRS read side: read database (MongoDB), projections, sync',
     'messaging': 'AMQP (RabbitMQ): outbox relay, events of every service, consumer',
     'clients': 'calls to the other services, local copies of their data', 'stub': 'built-in data (test mode)',
-    'common': 'crypto, exceptions, HTTP client, JWT, metrics, tracing',
+    'common': 'crypto, exceptions, HTTP client, security, metrics, tracing',
 }
 GROUPS = [   # layers, top to bottom: a package only uses packages of its own layer or of layers below
     ('Entry points', ['api', 'api.v3', 'monitoring', 'security', 'bootstrap']),

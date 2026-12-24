@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pt.isep.sidis.flightops.common.security.Access;
 import pt.isep.sidis.flightops.cluster.Cluster;
 import pt.isep.sidis.flightops.domain.ScheduledFlight;
 import pt.isep.sidis.flightops.peers.PeerClient;
@@ -66,7 +67,7 @@ public class ClusterOverviewController {
     }
 
     @Operation(summary = "Status of every instance, gathered from all of them (for the dashboard)")
-    @PreAuthorize("hasAnyRole('ADMIN', 'ATCC', 'BACKOFFICE_OPERATOR')")
+    @PreAuthorize(Access.READ_OPERATIONS)
     @GetMapping("/api/cluster/overview")
     public Overview overview() {
         List<InstanceStatus> all = new ArrayList<>();

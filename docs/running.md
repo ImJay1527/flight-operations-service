@@ -105,6 +105,7 @@ Each run mode above is a combination of Spring profiles; the scripts choose them
 | `cqrs` | the read database (MongoDB) and the read model; without it every query takes the fallback path | Docker Compose, Kubernetes, `run-local.sh` without `--h2` |
 | `amqp` | the message broker: events published and consumed, local copies of the other services' data; without it the read models rely on the 30 s sync | Docker Compose, Kubernetes, `run-local.sh` without `--h2` |
 | `query` | a query instance: read database only, not a cluster member, commands refused (`405`) | `--queries N`, `docker compose --profile queries`, `QUERY_INSTANCES` |
+| `oauth2` | tokens of Keycloak only (validated locally) and Client Credentials for the calls between services; no local sign-in | Kubernetes |
 | `k8s` | DNS discovery of the instances instead of a fixed list | Kubernetes |
 | `stub` | built-in aircraft and route data, so the service runs without the other two services | `--stub` |
 

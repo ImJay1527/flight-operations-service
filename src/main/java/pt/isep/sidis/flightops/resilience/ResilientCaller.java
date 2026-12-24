@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestClientException;
+import pt.isep.sidis.flightops.common.security.NoServiceTokenException;
 import pt.isep.sidis.flightops.common.metrics.FlightOpsMetrics;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -59,6 +60,8 @@ public class ResilientCaller {
             } catch (HttpClientErrorException | HttpServerErrorException.NotImplemented e) {
                 endpoint.recordSuccess();   // it answered: alive
                 throw e;
+            } catch (NoServiceTokenException e) {
+                throw e;                    // never sent: says nothing about this instance
             } catch (RestClientException e) {
                 endpoint.recordFailure(e.getMessage());
                 throw e;
@@ -102,6 +105,8 @@ public class ResilientCaller {
                 // it answered: alive, and repeating won't change the answer
                 endpoint.recordSuccess();
                 throw e;
+            } catch (NoServiceTokenException e) {
+                throw e;   // never sent: says nothing about this instance
             } catch (RestClientException e) {
                 endpoint.recordFailure(e.getMessage());
                 if (attempt >= attempts || !endpoint.allowRequest()) {

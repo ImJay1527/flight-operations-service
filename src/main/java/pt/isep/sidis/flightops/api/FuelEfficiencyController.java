@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import pt.isep.sidis.flightops.common.security.Access;
 import pt.isep.sidis.flightops.api.dto.AircraftFuelEfficiencyDTO;
 import pt.isep.sidis.flightops.api.dto.RouteFuelEfficiencyDTO;
 import pt.isep.sidis.flightops.services.FuelEfficiencyService;
@@ -38,10 +39,10 @@ public class FuelEfficiencyController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Fuel efficiency data returned successfully"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required")
+        @ApiResponse(responseCode = "403", description = "Insufficient role")
     })
     @GetMapping("/aircraft")
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     public ResponseEntity<CollectionModel<AircraftFuelEfficiencyDTO>> getAllAircraftEfficiency() {
 
         List<AircraftFuelEfficiencyDTO> dtos = fuelEfficiencyService.getEfficiencyForAllAircraft();
@@ -68,11 +69,11 @@ public class FuelEfficiencyController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Fuel efficiency data returned successfully"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
+        @ApiResponse(responseCode = "403", description = "Insufficient role"),
         @ApiResponse(responseCode = "404", description = "Aircraft not found")
     })
     @GetMapping("/aircraft/{registration}")
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     public ResponseEntity<AircraftFuelEfficiencyDTO> getAircraftEfficiency(
             @Parameter(description = "Aircraft registration number", example = "CS-TUA")
             @PathVariable String registration) {
@@ -98,10 +99,10 @@ public class FuelEfficiencyController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Fuel efficiency data returned successfully"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required")
+        @ApiResponse(responseCode = "403", description = "Insufficient role")
     })
     @GetMapping("/routes")
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     public ResponseEntity<CollectionModel<RouteFuelEfficiencyDTO>> getAllRouteEfficiency() {
 
         List<RouteFuelEfficiencyDTO> dtos = fuelEfficiencyService.getEfficiencyForAllRoutes();
@@ -128,11 +129,11 @@ public class FuelEfficiencyController {
     @ApiResponses(value = {
         @ApiResponse(responseCode = "200", description = "Fuel efficiency data returned successfully"),
         @ApiResponse(responseCode = "401", description = "Missing or invalid JWT token"),
-        @ApiResponse(responseCode = "403", description = "Insufficient role — ATCC required"),
+        @ApiResponse(responseCode = "403", description = "Insufficient role"),
         @ApiResponse(responseCode = "404", description = "Route not found")
     })
     @GetMapping("/routes/{routeId}")
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     public ResponseEntity<RouteFuelEfficiencyDTO> getRouteEfficiency(
             @Parameter(description = "Flight route ID", example = "LIS-OPO-001")
             @PathVariable String routeId) {

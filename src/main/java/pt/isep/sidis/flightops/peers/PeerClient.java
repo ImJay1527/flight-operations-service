@@ -15,7 +15,7 @@ import org.springframework.web.client.RestClientException;
 import pt.isep.sidis.flightops.api.dto.FlightView;
 import pt.isep.sidis.flightops.common.http.HttpClientFactory;
 import pt.isep.sidis.flightops.cluster.Cluster;
-import pt.isep.sidis.flightops.common.security.JwtUtils;
+import pt.isep.sidis.flightops.common.security.ServiceTokens;
 import pt.isep.sidis.flightops.common.tracing.RequestIdPropagation;
 import pt.isep.sidis.flightops.resilience.CircuitOpenException;
 import pt.isep.sidis.flightops.resilience.EndpointHealth;
@@ -62,7 +62,7 @@ public class PeerClient {
     private final RestClient.Builder builder;
     private final ClientHttpRequestFactory reads;
     private final ClientHttpRequestFactory writes;
-    private final JwtUtils jwtUtils;
+    private final ServiceTokens tokens;
     private final ResilientCaller caller;
     private final AtomicInteger nextFirst = new AtomicInteger();
     /** Virtual threads (Java 21): one per peer call, so list queries reach all peers at the same time. */
@@ -74,9 +74,9 @@ public class PeerClient {
     public PeerClient(Cluster cluster,
                       @Value("${flightops.peers-timeout-ms:1500}") long timeoutMs,
                       @Value("${flightops.peers-write-timeout-ms:10000}") long writeTimeoutMs,
-                      JwtUtils jwtUtils, RestClient.Builder builder, HttpClientFactory httpClientFactory,
+                      ServiceTokens tokens, RestClient.Builder builder, HttpClientFactory httpClientFactory,
                       HealthRegistry registry, ResilientCaller caller) {
-        this.jwtUtils = jwtUtils;
+        this.tokens = tokens;
         this.caller = caller;
         this.cluster = cluster;
         this.registry = registry;
@@ -348,6 +348,6 @@ public class PeerClient {
     }
 
     private String bearer() {
-        return "Bearer " + jwtUtils.generateServiceToken("flight-operations-service");
+        return tokens.bearer();
     }
 }

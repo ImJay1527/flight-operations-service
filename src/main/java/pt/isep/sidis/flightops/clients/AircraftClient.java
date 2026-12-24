@@ -5,7 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import pt.isep.sidis.flightops.common.security.JwtUtils;
+import pt.isep.sidis.flightops.common.security.ServiceTokens;
 import pt.isep.sidis.flightops.resilience.HealthRegistry;
 import pt.isep.sidis.flightops.resilience.ResilientCaller;
 
@@ -20,10 +20,10 @@ public class AircraftClient extends ReplicatedServiceClient implements AircraftD
 
     public AircraftClient(@Value("${flightops.services.aircraft.urls:}") List<String> urls,
                           @Value("${flightops.services.timeout-ms:2000}") long timeoutMs,
-                          JwtUtils jwtUtils, RestClient.Builder builder, HttpClientFactory httpClientFactory,
+                          ServiceTokens tokens, RestClient.Builder builder, HttpClientFactory httpClientFactory,
                           HealthRegistry registry, ResilientCaller caller) {
         super("aircraft-maintenance-service", urls.stream().filter(u -> !u.isBlank()).toList(),
-                jwtUtils, builder, httpClientFactory, Duration.ofMillis(timeoutMs), registry, caller);
+                tokens, builder, httpClientFactory, Duration.ofMillis(timeoutMs), registry, caller);
     }
 
     @Override

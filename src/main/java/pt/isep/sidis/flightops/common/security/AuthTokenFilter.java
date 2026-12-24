@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -15,7 +16,9 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 
+/** Without Keycloak: the user or service of an HS256 token ({@link JwtUtils}). */
 @Component
+@ConditionalOnProperty(name = "sidis.oauth2.enabled", havingValue = "false", matchIfMissing = true)
 public class AuthTokenFilter extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;

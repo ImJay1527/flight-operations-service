@@ -24,7 +24,7 @@ import pt.isep.sidis.flightops.clients.RouteInfo;
 import pt.isep.sidis.flightops.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.flightops.common.http.HttpClientFactory;
 import pt.isep.sidis.flightops.common.metrics.FlightOpsMetrics;
-import pt.isep.sidis.flightops.common.security.JwtUtils;
+import pt.isep.sidis.flightops.common.security.ServiceTokens;
 import pt.isep.sidis.flightops.resilience.AirportsRoutesGuard;
 import pt.isep.sidis.flightops.resilience.HealthRegistry;
 import pt.isep.sidis.flightops.resilience.ResilientCaller;
@@ -35,7 +35,6 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
@@ -53,13 +52,13 @@ class AirportsRoutesPactTest {
 
     /** The client as the application builds it, with one instance: the mock server. */
     private static AirportsRoutesClient client(MockServer server) {
-        JwtUtils jwt = mock(JwtUtils.class);
-        when(jwt.generateServiceToken(any())).thenReturn("service-token");
+        ServiceTokens tokens = mock(ServiceTokens.class);
+        when(tokens.bearer()).thenReturn("Bearer service-token");
         FlightOpsMetrics metrics = new FlightOpsMetrics(new SimpleMeterRegistry());
         HealthRegistry health = new HealthRegistry(3, 10_000, 60_000, metrics);
         AirportsRoutesGuard guard = new AirportsRoutesGuard(CircuitBreakerRegistry.ofDefaults(),
                 RetryRegistry.ofDefaults(), BulkheadRegistry.ofDefaults(), health);
-        return new AirportsRoutesClient(List.of(server.getUrl()), 5_000, jwt, RestClient.builder(),
+        return new AirportsRoutesClient(List.of(server.getUrl()), 5_000, tokens, RestClient.builder(),
                 new HttpClientFactory(new DefaultSslBundleRegistry(), "", 10), health, new ResilientCaller(3, 1, 2.0, metrics), guard);
     }
 

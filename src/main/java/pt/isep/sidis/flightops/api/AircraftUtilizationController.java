@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import pt.isep.sidis.flightops.common.security.Access;
 import pt.isep.sidis.flightops.api.dto.AircraftUtilizationDTO;
 import pt.isep.sidis.flightops.services.AircraftUtilizationService;
 
@@ -27,7 +28,7 @@ public class AircraftUtilizationController {
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     @Operation(
         summary = "View utilization rates for all aircraft over time (US223)",
         description = "Returns a monthly breakdown of flight hours and number of flights " +
@@ -53,7 +54,7 @@ public class AircraftUtilizationController {
     }
 
     @GetMapping("/{registrationNumber}")
-    @PreAuthorize("hasRole('ATCC')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     @Operation(
         summary = "View utilization rate over time for a specific aircraft (US223)",
         description = "Returns a monthly breakdown of flight hours and number of flights " +

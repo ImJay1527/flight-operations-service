@@ -50,6 +50,7 @@ public class Bootstrapper implements CommandLineRunner {
     private final int shard;
     private final int shardCount;
     private final Cluster cluster;
+    private final boolean keycloak;
     private final String demoUserPassword;
     private int sampleCount;
 
@@ -57,6 +58,7 @@ public class Bootstrapper implements CommandLineRunner {
                         PasswordEncoder passwordEncoder,
                         @Value("${flightops.bootstrap.shard:0}") int shard,
                         @Value("${flightops.bootstrap.shard-count:2}") int shardCount,
+                        @Value("${sidis.oauth2.enabled:false}") boolean keycloak,
                         @Value("${flightops.demo-user-password}") String demoUserPassword,
                         Cluster cluster) {
         if (shard < 0 || shard > shardCount) {
@@ -68,6 +70,7 @@ public class Bootstrapper implements CommandLineRunner {
         this.shard = shard;
         this.shardCount = shardCount;
         this.cluster = cluster;
+        this.keycloak = keycloak;
         this.demoUserPassword = demoUserPassword;
     }
 
@@ -80,6 +83,7 @@ public class Bootstrapper implements CommandLineRunner {
 
     /** The sample users, all with the password in DEMO_USER_PASSWORD, also when the database is an older one. */
     private void bootstrapUsers() {
+        if (keycloak) return;   // the users are in Keycloak
         SAMPLE_USERS.forEach((username, roles) -> {
             SystemUser user = userRepository.findByUsername(username).orElse(null);
             if (user == null) {

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import pt.isep.sidis.flightops.common.security.Access;
 import pt.isep.sidis.flightops.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.flightops.common.exceptions.ServiceUnavailableException;
 import pt.isep.sidis.flightops.saga.SagaStore;
@@ -89,7 +90,7 @@ public class FlightOperationsV3Controller {
             @ApiResponse(responseCode = "409", description = "T1 refused: the aircraft already holds that time window"),
             @ApiResponse(responseCode = "503", description = "The saga cannot run now (broker or a service unavailable)")
     })
-    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'ADMIN')")
+    @PreAuthorize(Access.PLAN_FLIGHTS)
     @PostMapping("/flight-operations")
     public ResponseEntity<SagaView> schedule(@Valid @RequestBody ScheduleFlightOperationRequest request,
                                              Principal principal) {
@@ -109,7 +110,7 @@ public class FlightOperationsV3Controller {
             @ApiResponse(responseCode = "404", description = "No such flight operation"),
             @ApiResponse(responseCode = "503", description = "Not found, but the instances that may hold it did not answer")
     })
-    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'AUDITOR', 'ADMIN')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     @GetMapping("/flight-operations/{flightNumber}")
     public ResponseEntity<FlightOperationView> byNumber(@PathVariable String flightNumber) {
         FlightLookup lookup = queries.flight(flightNumber);
@@ -117,7 +118,7 @@ public class FlightOperationsV3Controller {
     }
 
     @Operation(summary = "The flight operations of an aircraft")
-    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'AUDITOR', 'ADMIN')")
+    @PreAuthorize(Access.READ_FLIGHTS)
     @GetMapping("/flight-operations")
     public List<FlightOperationView> ofAircraft(@RequestParam String aircraft) {
         return queries.flightsOfAircraft(aircraft).stream().map(FlightOperationView::of).toList();
@@ -129,7 +130,7 @@ public class FlightOperationsV3Controller {
             @ApiResponse(responseCode = "400", description = "The estimate is before the scheduled departure"),
             @ApiResponse(responseCode = "409", description = "The flight operation is not SCHEDULED")
     })
-    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'ADMIN')")
+    @PreAuthorize(Access.PLAN_FLIGHTS)
     @PatchMapping("/flight-operations/{flightNumber}/estimated-departure")
     public FlightOperationView estimateDeparture(@PathVariable String flightNumber,
                                                  @Valid @RequestBody EstimatedDepartureRequest request) {
@@ -138,14 +139,14 @@ public class FlightOperationsV3Controller {
     }
 
     @Operation(summary = "Cancel a flight operation")
-    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'ADMIN')")
+    @PreAuthorize(Access.PLAN_FLIGHTS)
     @PatchMapping("/flight-operations/{flightNumber}/cancel")
     public FlightOperationView cancel(@PathVariable String flightNumber) {
         return FlightOperationView.of(commands.handle(new CancelFlightCommand(flightNumber)));
     }
 
     @Operation(summary = "Mark a flight operation as completed (landed)")
-    @PreAuthorize("hasAnyRole('ATCC', 'FLIGHT_PLANNER', 'ADMIN')")
+    @PreAuthorize(Access.PLAN_FLIGHTS)
     @PatchMapping("/flight-operations/{flightNumber}/complete")
     public FlightOperationView complete(@PathVariable String flightNumber) {
         return FlightOperationView.of(commands.handle(new CompleteFlightCommand(flightNumber)));

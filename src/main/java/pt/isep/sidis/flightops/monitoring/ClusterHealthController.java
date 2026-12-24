@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pt.isep.sidis.flightops.common.security.Access;
 import pt.isep.sidis.flightops.cluster.Cluster;
 import pt.isep.sidis.flightops.messaging.MessagingStatus;
 import pt.isep.sidis.flightops.readmodel.ReadModel;
@@ -47,7 +48,7 @@ public class ClusterHealthController {
     @Operation(summary = "Health of the peers and remote instances, as seen by this instance, and the copies of "
             + "flights still waiting to be sent to each peer (replicationBacklog), and the state of this instance's "
             + "CQRS read model (readModel) and its message broker connection (messaging)")
-    @PreAuthorize("hasAnyRole('ADMIN', 'ATCC', 'BACKOFFICE_OPERATOR')")
+    @PreAuthorize(Access.READ_OPERATIONS)
     @GetMapping("/health")
     public ClusterHealth health() {
         return new ClusterHealth(self, cluster.self(), cluster.isQueryOnly() ? QUERIES_ONLY : COMMANDS_AND_QUERIES,
@@ -57,7 +58,7 @@ public class ClusterHealthController {
 
     @Operation(summary = "Which instances hold an aircraft's flights (sharding by registration, P1 p.15, plus "
             + "replication): the owner, where bookings go, and its backups")
-    @PreAuthorize("hasAnyRole('ADMIN', 'ATCC', 'BACKOFFICE_OPERATOR')")
+    @PreAuthorize(Access.READ_OPERATIONS)
     @GetMapping("/owner/{registration}")
     public Owner owner(@PathVariable String registration) {
         String owner = cluster.ownerOf(registration);

@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import pt.isep.sidis.flightops.common.exceptions.ResourceNotFoundException;
 import pt.isep.sidis.flightops.common.exceptions.ServiceUnavailableException;
-import pt.isep.sidis.flightops.common.security.JwtUtils;
+import pt.isep.sidis.flightops.common.security.ServiceTokens;
 import pt.isep.sidis.flightops.resilience.AirportsRoutesGuard;
 import pt.isep.sidis.flightops.resilience.HealthRegistry;
 import pt.isep.sidis.flightops.resilience.ResilientCaller;
@@ -32,10 +32,10 @@ public class AirportsRoutesClient extends ReplicatedServiceClient implements Rou
 
     public AirportsRoutesClient(@Value("${flightops.services.airports-routes.urls:}") List<String> urls,
                                 @Value("${flightops.services.airports-routes.timeout-ms:800}") long timeoutMs,
-                                JwtUtils jwtUtils, RestClient.Builder builder, HttpClientFactory httpClientFactory,
+                                ServiceTokens tokens, RestClient.Builder builder, HttpClientFactory httpClientFactory,
                           HealthRegistry registry, ResilientCaller caller, AirportsRoutesGuard guard) {
         super(AirportsRoutesGuard.SERVICE, urls.stream().filter(u -> !u.isBlank()).toList(),
-                jwtUtils, builder, httpClientFactory, Duration.ofMillis(timeoutMs), registry, caller);
+                tokens, builder, httpClientFactory, Duration.ofMillis(timeoutMs), registry, caller);
         this.guard = guard;
     }
 
