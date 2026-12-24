@@ -6,7 +6,7 @@ import { check } from 'k6';
 
 const EDGE = __ENV.EDGE_URL || 'https://localhost';
 const DURATION = __ENV.DURATION || '60s';
-const FIRST_DAY = 1500 + Math.floor(Math.random() * 20000);
+const FIRST_DAY = Number(__ENV.FIRST_DAY || 1500) + Math.floor(Math.random() * 9000);   // slo.py: the warm-up uses other days
 
 export const options = {
     insecureSkipTLSVerify: true,   // the dev CA isn't in the k6 image; Newman checks the certificates
