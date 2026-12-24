@@ -1,0 +1,48 @@
+---
+config:
+  fontFamily: Arial
+  sequence:
+    width: 200
+    noteMargin: 15
+    messageFontFamily: Arial
+    noteFontFamily: Arial
+    actorFontFamily: Arial
+---
+%% The SFO saga when the aircraft is refused in T3: T2 and T1 are undone, in the reverse order. If T2 refuses (for example rule R2),
+%% only T1 is undone.
+sequenceDiagram
+    autonumber
+    actor P as Flight planner
+    participant O as Flight Operations<br/>orchestrator (any instance)
+    participant S as Saga database<br/>(shared)
+    participant B as RabbitMQ
+    participant R as Airports & Routes
+    participant A as Aircraft & Maintenance
+
+    P->>O: POST /api/v3/flight-operations (JWT)
+    Note over O: T1: flight PENDING
+    O-->>P: 202 Accepted, Location: /api/v3/sagas/{id}
+    O->>B: ReserveSlot
+    B->>R: ReserveSlot
+    Note over R: T2: slot reserved
+    R->>B: RESERVED
+    B->>O: RESERVED
+    O->>S: AWAITING_T3
+    O->>B: ReserveAircraft
+    B->>A: ReserveAircraft
+    Note over A: T3 refused: less than 38 min<br/>after the previous flight
+    A->>B: REJECTED
+    B->>O: REJECTED
+    O->>S: COMPENSATING_T2 + the ReleaseSlot command
+    rect rgb(252, 232, 232)
+        O->>B: saga.sfo.t2.compensate
+        B->>R: ReleaseSlot
+        Note over R: compensation of T2: slot free again
+        R->>B: RELEASED
+        B->>O: RELEASED
+        O->>S: REJECTING
+        Note over O: compensation of T1: flight REJECTED,<br/>the aircraft's time window is free
+        O->>S: REJECTED
+    end
+    P->>O: GET /api/v3/sagas/{id}
+    O-->>P: REJECTED, with the reason and every step
