@@ -132,8 +132,11 @@ echo "Starting the infrastructure..."
 k apply -f k8s/rabbitmq.yaml -f k8s/saga-db.yaml >/dev/null
 INFRA=(statefulset/rabbitmq statefulset/flightops-saga-db)
 if [[ -z "$STUB" ]]; then
-  k apply -f k8s/keycloak.yaml -f "$AIRCRAFT/k8s/postgres.yaml" -f "$AIRCRAFT/k8s/mongodb.yaml" \
-    -f "$AIRPORTS/k8s/airports-db.yaml" >/dev/null
+  k apply -f k8s/keycloak.yaml -f "$AIRCRAFT/k8s/postgres.yaml" -f "$AIRPORTS/k8s/airports-db.yaml" >/dev/null
+  # its probes run mongosh (Node.js), which needs more than the default 1 s and most of 0.25 CPU: without these changes
+  # Kubernetes restarts the database for ever
+  sed -E -e 's/^( *)periodSeconds: .*/\1periodSeconds: 20\n\1timeoutSeconds: 10/' -e '/timeoutSeconds: 1$/d' \
+    -e 's/cpu: 250m/cpu: "1"/' "$AIRCRAFT/k8s/mongodb.yaml" | k apply -f - >/dev/null
   INFRA+=(deployment/keycloak statefulset/aircraft-db statefulset/aircraft-read-db statefulset/airports-db)
   if [[ "${OBSERVABILITY:-yes}" == yes ]]; then
     for part in jaeger prometheus loki grafana; do k apply -f "$AIRPORTS/k8s/observability/$part.yaml" >/dev/null; done

@@ -35,9 +35,9 @@ jobs:
       - name: Run tests
         run: ./mvnw -B test
 
-      # the contracts in pacts/ are the ones the consumer tests write
+      # pacts/ (the consumer contracts) and docs/openapi.json are written by the tests
       - name: Contracts up to date
-        run: test -z "$(git status --porcelain -- pacts)" || { git diff -- pacts; exit 1; }
+        run: test -z "$(git status --porcelain -- pacts docs/openapi.json)" || { git diff -- pacts docs/openapi.json; exit 1; }
 
       - name: Keep the test reports
         if: always()
@@ -54,6 +54,7 @@ jobs:
     defaults:
       run:
         working-directory: flight-operations-service
+        shell: bash   # with pipefail
     env:
       # what is tested of the other two repositories
       AIRCRAFT_REF: main
@@ -87,6 +88,7 @@ jobs:
           for pid in "${pids[@]}"; do wait "$pid"; done
 
       - name: Deploy from nothing
+        id: deploy
         run: ./k8s/deploy.sh
 
       - name: Sagas, compensations and security (Newman)
@@ -95,8 +97,31 @@ jobs:
           npx --yes newman@6 run postman/assignment3.postman_collection.json --ssl-extra-ca-certs certs/ca.crt \
             --env-var "demoPassword=$DEMO_USER_PASSWORD"
 
+      # these run even if an earlier test failed: each one tells something different
+      - name: Load test, and the SLOs measured with Prometheus
+        if: "!cancelled() && steps.deploy.outcome == 'success'"
+        run: python3 k8s/slo.py
+
+      - name: Failure experiment 1 - a participant stops during the saga
+        if: "!cancelled() && steps.deploy.outcome == 'success'"
+        run: python3 k8s/experiments.py participant
+
+      - name: Failure experiment 2 (F3) - Airports & Routes unavailable for 2 minutes
+        if: "!cancelled() && steps.deploy.outcome == 'success'"
+        run: python3 k8s/experiments.py airports
+
       - name: Canary - a good version is promoted, a faulty one is rolled back
-        run: ./k8s/canary-demo.sh
+        if: "!cancelled() && steps.deploy.outcome == 'success'"
+        run: mkdir -p evidence && ./k8s/canary-demo.sh 2>&1 | tee evidence/canary.txt
+
+      - name: Keep the evidence
+        if: "!cancelled()"
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence
+          path: flight-operations-service/evidence/
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: What happened, if something failed
         if: failure()

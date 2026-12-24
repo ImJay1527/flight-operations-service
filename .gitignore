@@ -10,3 +10,6 @@ logs/
 HELP.md
 certs/
 __pycache__/
+
+# written by k8s/slo.py, k8s/experiments.py and the canary demonstration
+/evidence/

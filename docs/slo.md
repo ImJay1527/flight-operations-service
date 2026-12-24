@@ -1,0 +1,44 @@
+# Service levels: SLIs, SLOs and SLA
+
+[Documentation guide](README.md) · [Running](running.md) · [Testing](testing.md) · [Operations](operations.md) · [Security](security.md) · [Limitations](limitations.md)
+
+An SLI is what is measured, an SLO the value we want for it, and the SLA what we would promise a client, with some
+margin. All of them are about the **external API** (`/api/**`): probes and calls between instances do not count.
+
+| Service | SLI | SLO | SLA |
+|---|---|---|---|
+| Flight Operations | availability: answers that are not `5xx` | 99.5% | 99% |
+| Flight Operations | latency, p95 | 500 ms | 1 s |
+| Flight Operations | SFO sagas that finish (scheduled or compensated) within 5 s | 95% | 90% |
+| Aircraft & Maintenance | availability | 99.5% | 99% |
+| Aircraft & Maintenance | latency, p95 | 500 ms | 1 s |
+| Airports & Routes | availability | 99.5% | 99% |
+| Airports & Routes | latency, p95 | 500 ms | 1 s |
+
+The window is 30 days. 99.5% leaves an error budget of 3 h 36 min a month. If more than half of it is spent, the next
+version waits until the cause is fixed.
+
+* A `503` counts as an error, also when it is the intended answer (a new saga refused because Airports & Routes is
+  down): the client did not get what it asked for.
+* 500 ms is the limit of the shared alert `HighP95Latency`, so the alert means that the SLO is in danger.
+* The time of a saga is measured from the request to its last step, compensations included.
+
+## Queries (Prometheus)
+
+```promql
+# availability, per service
+1 - sum by (application) (increase(http_server_requests_seconds_count{uri=~"/api/.*",status=~"5.."}[30d]))
+  / sum by (application) (increase(http_server_requests_seconds_count{uri=~"/api/.*"}[30d]))
+
+# p95, per service
+histogram_quantile(0.95, sum by (application, le) (rate(http_server_requests_seconds_bucket{uri=~"/api/.*"}[5m])))
+
+# sagas finished within 5 s
+sum(increase(sfo_saga_duration_seconds_bucket{le="5.0"}[30d])) / sum(increase(sfo_saga_duration_seconds_count[30d]))
+```
+
+## Verification under load
+
+`python3 k8s/slo.py` runs a load test through the entry of the cluster (k6, `loadtest/system.js`: queries to the three
+services and SFO sagas at a constant rate), measures each SLI with Prometheus over that time, and fails if an SLO is
+not met. It is a step of the pipeline (job *Whole system on k3s*); the result is in the artifact `evidence`.
