@@ -17,6 +17,7 @@ order for each kind of reader, and points to where each design question is answe
 | [testing.md](testing.md) | JUnit and integration tests, Postman collection, request tracing | reviewers, developers |
 | [operations.md](operations.md) | Dashboard, logs, metrics, dead letters, databases, message broker | operators |
 | [resilience.md](resilience.md) | Every interaction, its failure modes, the patterns applied and why; the failure experiments | reviewers, operators |
+| [quality.md](quality.md) | Quality evaluation with ISO/IEC 25010: eight scenarios, their mechanisms and evidence | reviewers |
 | [slo.md](slo.md) | SLIs, SLOs and SLA, their Prometheus queries and the load test that checks them | reviewers, operators |
 | [openapi.json](openapi.json) | OpenAPI 3 specification of the external API, generated from the code | client developers |
 | [security.md](security.md) | Encryption in transit and at rest, authentication, access control, audit | reviewers |
