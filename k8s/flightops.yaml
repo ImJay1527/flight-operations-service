@@ -56,7 +56,7 @@ spec:
       # no Docker-link variables for each Service: the one for the rabbitmq Service would set
       # RABBITMQ_PORT=tcp://<ip>:5672 and break the port setting
       enableServiceLinks: false
-      terminationGracePeriodSeconds: 30
+      terminationGracePeriodSeconds: 45     # preStop (10 s) + running requests (up to 15 s) + the rest of the shutdown
       initContainers:
         # The instance's own database. A "sidecar" (init container that keeps running): it starts before the
         # application and stops after it.
@@ -147,6 +147,10 @@ spec:
           volumeMounts:
             - { name: certs, mountPath: /certs, readOnly: true }
             - { name: tmp, mountPath: /tmp }        # Tomcat's work directory
+          # A removed pod goes on answering while Traefik and the other pods learn that it is leaving.
+          lifecycle:
+            preStop:
+              exec: { command: ["sleep", "10"] }
           # Spring Boot's probes (management.endpoint.health.probes.enabled). Ready only after startup, including the
           # catch-up from the other instances (replication.ReplicaSync).
           startupProbe:
