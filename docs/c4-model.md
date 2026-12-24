@@ -242,7 +242,7 @@ other. Every package may use `common`.
 <!-- development-view:start -->
 | Group | Package | Classes | Purpose | Imports (besides `common`) |
 |---|---|---|---|---|
-| Entry points | `api` | 10 | REST controllers | `api.dto`, `cluster`, `replication`, `repositories`, `resilience`, `services` |
+| Entry points | `api` | 11 | REST controllers | `api.dto`, `clients`, `cluster`, `replication`, `repositories`, `resilience`, `services` |
 | Entry points | `api.v3` | 3 | REST API v3 (Assignment 3) | `api.dto`, `messaging`, `saga`, `services` |
 | Entry points | `monitoring` | 6 | monitoring API, dashboard | `cluster`, `domain`, `messaging`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
 | Entry points | `security` | 5 | sign-in, users | - |
@@ -251,10 +251,10 @@ other. Every package may use `common`.
 | Application | `services` | 15 | business logic | `api.dto`, `clients`, `cluster`, `domain`, `events`, `peers`, `readmodel`, `replication`, `repositories`, `resilience` |
 | Messaging (AMQP) | `messaging` | 9 | AMQP (RabbitMQ): outbox relay, events of every service, consumer | `api.dto`, `clients`, `domain`, `events`, `readmodel`, `repositories` |
 | Read side (CQRS) | `readmodel` | 13 | CQRS read side: read database (MongoDB), projections, sync | `api.dto`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
-| Distribution | `replication` | 4 | outbox, copies, catch-up | `api.dto`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
+| Distribution | `replication` | 5 | outbox, copies, catch-up | `api.dto`, `clients`, `cluster`, `domain`, `events`, `peers`, `repositories`, `resilience` |
 | Distribution | `peers` | 3 | calls to the other instances | `api.dto`, `cluster`, `resilience` |
 | Distribution | `cluster` | 2 | instances, owner of each aircraft | - |
-| Integration | `clients` | 10 | calls to the other services, local copies of their data | `domain`, `repositories`, `resilience` |
+| Integration | `clients` | 11 | calls to the other services, local copies of their data | `domain`, `repositories`, `resilience` |
 | Integration | `stub` | 2 | built-in data (test mode) | `clients` |
 | Integration | `resilience` | 6 | retry, circuit breaker, health | - |
 | Data | `repositories` | 7 | Spring Data JPA | `domain` |
