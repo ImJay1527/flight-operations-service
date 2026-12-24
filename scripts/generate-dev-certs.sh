@@ -30,13 +30,16 @@ cd "$OUT"
 
 if [[ -f ca.p12 && -f ca.crt && -f truststore.p12 ]]; then
   echo "-> CA: keeping the existing one"
+  # made by an older version of this script: Java and curl accept it, Python 3.13+ does not (k8s/*.py)
+  openssl x509 -in ca.crt -noout -text | grep -q "Certificate Sign" ||
+    echo "   it has no key usage: k8s/*.py may refuse it. Delete certs/ and run this again for a new CA."
   for svc in "${SERVICES[@]}"; do rm -f "$svc.p12" "$svc.crt" "$svc.csr" "$svc.key"; done
   rm -f flightops-lb-chain.crt
 else
   rm -f ./*.p12 ./*.crt ./*.csr ./*.key
   echo "-> CA"
   keytool -genkeypair -alias ca -keyalg RSA -keysize 2048 -validity 3650 \
-    -dname "CN=AISafe Dev CA, O=ISEP SIDIS" -ext bc:c \
+    -dname "CN=AISafe Dev CA, O=ISEP SIDIS" -ext bc:c -ext KU:c=keyCertSign,cRLSign \
     -keystore ca.p12 -storetype PKCS12 -storepass "$PASS"
   keytool -exportcert -alias ca -keystore ca.p12 -storepass "$PASS" -rfc -file ca.crt
   keytool -importcert -noprompt -alias aisafe-ca -file ca.crt \
