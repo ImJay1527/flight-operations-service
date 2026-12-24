@@ -638,6 +638,8 @@ and `clients.LocalRouteCopy` answer bookings and queries from them (they replace
   listening, or a `route.created` without the requirements) is read once from the REST API and kept (a route comes
   with its two airports). A copy that hasn't changed for an hour is read again (events can be lost, e.g. a queue
   removed after a long stop), and if that service is down the copy is used anyway.
+* **A new instance** gets the copies of its peers before it reports ready, and compares them every 60 s
+  (`replication.ReferenceCopySync`): the events sent before it existed never reach it.
 * Kept in its own transaction, so a booking that fails still keeps what it read. A booking and an event writing the
   same row at once: the version check makes one of them fail; the event is retried, the REST read just isn't kept.
 * Not encrypted at rest, unlike the flights: reference data of the other services, with no flight in it.

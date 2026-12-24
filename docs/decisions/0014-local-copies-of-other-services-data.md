@@ -27,6 +27,10 @@ Each instance keeps **its own copy** of the data a booking needs, in its write d
 fallback:** what the copy does not have is read once and kept, a copy unchanged for an hour is read again, and if
 the other service is down the existing copy is used.
 
+**A new instance takes over the copies of its peers** (`ReferenceCopySync`, `GET /internal/copies`) before it reports
+ready, and every 60 s. Added in Assignment 3: the failure experiment showed that a pod just added by the auto-scaler
+owned aircraft without having their copy, and refused their bookings while Aircraft & Maintenance was down.
+
 ## Alternatives considered
 
 - **A REST call per booking (Assignment 1).** Always current, but couples the availability of bookings to the
