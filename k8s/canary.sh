@@ -21,6 +21,8 @@ set -a; . ./.env; set +a
 . k8s/cluster.sh
 
 STEP_SECONDS="${STEP_SECONDS:-60}"
+WARMUP_REQUESTS="${WARMUP_REQUESTS:-100}"
+QUERIES=(/api/cluster/health /api/aircraft-utilization)   # what warm_up and traffic ask for
 export MAX_ERROR_RATE="${MAX_ERROR_RATE:-0.05}" MAX_P95_MS="${MAX_P95_MS:-500}" MIN_REQUESTS="${MIN_REQUESTS:-20}"
 PYTHON=$(for p in python3 python; do "$p" -c "" >/dev/null 2>&1 && { echo "$p"; break; }; done)
 [[ -n "$PYTHON" ]] || { echo "needs Python"; exit 1; }
@@ -77,7 +79,21 @@ start() {
     return 1
   fi
   select_pods flightops-canary "$(sts .status.updateRevision)" || return 1
+  warm_up "$(canary_pod)"
   weights 10
+}
+
+# The first requests of a new JVM are slow (classes, connections, compilation). They are made here, inside the pod, so
+# that no client waits for them and they are not compared with the limits. Answers don't matter: check decides.
+warm_up() {
+  local token; token=$(access_token)
+  [[ -n "$token" ]] || { say "no access token: no warm-up"; return; }
+  say "warming up $1 ($WARMUP_REQUESTS requests of each query, not measured)"
+  printf 'header = "Authorization: Bearer %s"\n' "$token" | kn exec -i "$1" -c flightops -- sh -c '
+    umask 077; cat > /tmp/warm-up
+    for i in $(seq "$0"); do for path in "$@"; do
+      curl -sk --max-time 10 -K /tmp/warm-up -o /dev/null "https://localhost:8083$path"
+    done; done; rm -f /tmp/warm-up' "$WARMUP_REQUESTS" "${QUERIES[@]}" || say "the warm-up did not finish"
 }
 
 scrape() { k get --raw "/api/v1/namespaces/$NS/pods/https:$1:8083/proxy/actuator/prometheus"; }
@@ -87,7 +103,7 @@ traffic() {   # queries as a client, about 10 per second
   token=$(access_token)
   [[ -n "$token" ]] || { say "no access token: no requests made"; return; }
   while (( SECONDS < end )); do
-    for path in /api/cluster/health /api/aircraft-utilization; do
+    for path in "${QUERIES[@]}"; do
       "${CURL[@]}" -o /dev/null -H "Authorization: Bearer $token" -w '%header{x-version} %{http_code}\n' "$EDGE_URL$path" 2>/dev/null &
     done
     sleep 0.2

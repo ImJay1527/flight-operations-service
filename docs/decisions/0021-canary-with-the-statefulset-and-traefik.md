@@ -19,6 +19,8 @@ cluster, without the data.
   select the pods by revision: 10% to the new version, then 50%.
 - **The decision is automatic** (`k8s/canary.sh`): after each step the error rate and the p95 of the canary's own
   metrics are compared with limits (5% and 500 ms by default). Too few requests to decide also counts as a failure.
+- **The new pod is warmed up first**, with requests made inside it: the first ones of a new JVM are slow, and in the first
+  pipeline run a good version was rejected with a p95 just above the limit. The limits stay the same.
 - **Rollback starts with the weights**: the clients leave the new version at once, and only then is the pod restored.
 - The auto-scaler is held at the current number of pods meanwhile, since a new pod would get the new version.
 

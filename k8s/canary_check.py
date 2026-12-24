@@ -13,7 +13,7 @@ LABEL = re.compile(r'(\w+)="((?:[^"\\]|\\.)*)"')
 def read(path):
     """(requests, errors 5xx, {upper bound in seconds: requests}) since the pod started, without the actuator's."""
     total = errors = 0.0
-    buckets = {}
+    buckets, by_uri = {}, {}
     with open(path, encoding='utf-8') as scrape:
         for line in scrape:
             match = LINE.match(line)
@@ -28,7 +28,21 @@ def read(path):
             else:
                 bound = float(labels['le'].replace('+Inf', 'inf'))
                 buckets[bound] = buckets.get(bound, 0) + value
-    return total, errors, buckets
+                uri = by_uri.setdefault(labels.get('uri', '?'), {})
+                uri[bound] = uri.get(bound, 0) + value
+    return total, errors, buckets, by_uri
+
+
+def slow(before, after, limit):
+    """{uri: (requests slower than the limit, requests)}: says where to look when the version is too slow."""
+    result = {}
+    for uri, buckets in after.items():
+        new = {bound: count - before.get(uri, {}).get(bound, 0) for bound, count in buckets.items()}
+        requests = new.get(float('inf'), 0)
+        slower = requests - max((count for bound, count in new.items() if bound <= limit), default=0)
+        if slower > 0:
+            result[uri] = (slower, requests)
+    return result
 
 
 def main():
@@ -45,6 +59,8 @@ def main():
     ok = rate <= max_rate and p95 <= max_p95
     print(f'            {requests:.0f} requests, {rate:.1%} errors (limit {max_rate:.0%}), '
           f'p95 up to {p95:.0f} ms (limit {max_p95:.0f} ms): {"OK" if ok else "NOT OK"}')
+    for uri, (slower, count) in slow(before[3], after[3], max_p95 / 1000).items():
+        print(f'            slower than {max_p95:.0f} ms: {slower:.0f} of {count:.0f} requests to {uri}')
     return 0 if ok else 1
 
 
