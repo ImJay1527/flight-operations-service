@@ -1,12 +1,16 @@
 package pt.isep.sidis.flightops.bootstrap;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import pt.isep.sidis.flightops.cluster.Cluster;
 import pt.isep.sidis.flightops.domain.ScheduledFlight;
 import pt.isep.sidis.flightops.repositories.ScheduledFlightRepository;
@@ -28,6 +32,8 @@ import java.util.UUID;
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 10)   // before the replication catch-up (ReplicaSync)
 public class Bootstrapper implements CommandLineRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(Bootstrapper.class);
 
     private static final String OPO_LIS = "route-opo-lis";
     private static final String LIS_MAD = "route-lis-mad";
@@ -52,6 +58,7 @@ public class Bootstrapper implements CommandLineRunner {
     private final Cluster cluster;
     private final boolean keycloak;
     private final String demoUserPassword;
+    private final TransactionTemplate transaction;
     private int sampleCount;
 
     public Bootstrapper(SystemUserRepository userRepository, ScheduledFlightRepository flightRepository,
@@ -60,7 +67,7 @@ public class Bootstrapper implements CommandLineRunner {
                         @Value("${flightops.bootstrap.shard-count:2}") int shardCount,
                         @Value("${sidis.oauth2.enabled:false}") boolean keycloak,
                         @Value("${flightops.demo-user-password}") String demoUserPassword,
-                        Cluster cluster) {
+                        Cluster cluster, PlatformTransactionManager transactions) {
         if (shard < 0 || shard > shardCount) {
             throw new IllegalArgumentException("flightops.bootstrap.shard must be between 0 and " + shardCount);
         }
@@ -70,15 +77,19 @@ public class Bootstrapper implements CommandLineRunner {
         this.shard = shard;
         this.shardCount = shardCount;
         this.cluster = cluster;
+        this.transaction = new TransactionTemplate(transactions);
         this.keycloak = keycloak;
         this.demoUserPassword = demoUserPassword;
     }
 
     @Override
-    @Transactional
     public void run(String... args) {
-        bootstrapUsers();
-        bootstrapFlights();
+        transaction.executeWithoutResult(tx -> bootstrapUsers());
+        try {
+            transaction.executeWithoutResult(tx -> bootstrapFlights());
+        } catch (DataIntegrityViolationException e) {
+            log.info("The other instances are already sending the sample flights: ReplicaSync brings the rest");
+        }
     }
 
     /** The sample users, all with the password in DEMO_USER_PASSWORD, also when the database is an older one. */
