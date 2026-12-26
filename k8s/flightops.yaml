@@ -69,6 +69,12 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: DB_PASSWORD } }
             - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70                 # postgres in this image
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: data, mountPath: /var/lib/postgresql/data }
           startupProbe:
@@ -87,6 +93,12 @@ spec:
             - { name: MONGO_INITDB_ROOT_USERNAME, value: flightops }
             - name: MONGO_INITDB_ROOT_PASSWORD
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: READ_DB_PASSWORD } }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999                # mongodb in this image
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: read-data, mountPath: /data/db }
           startupProbe:

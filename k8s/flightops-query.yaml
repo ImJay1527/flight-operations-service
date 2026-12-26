@@ -54,6 +54,12 @@ spec:
             - { name: MONGO_INITDB_ROOT_USERNAME, value: flightops }
             - name: MONGO_INITDB_ROOT_PASSWORD
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: READ_DB_PASSWORD } }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999                # mongodb in this image
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: read-data, mountPath: /data/db }
           startupProbe:
