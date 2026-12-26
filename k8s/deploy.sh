@@ -36,6 +36,9 @@ fi
 
 # ---------- secrets and certificates ----------
 [[ -f .env ]] || ./scripts/generate-dev-secrets.sh
+for service in FLIGHTOPS AIRCRAFT AIRPORTS; do   # a .env made before each service had its own user of the broker
+  grep -q "^${service}_RABBITMQ_PASSWORD=." .env || printf '\n%s_RABBITMQ_PASSWORD=%s\n' "$service" "$(openssl rand -hex 16)" >> .env
+done
 set -a; . ./.env; set +a
 if [[ ! -f certs/flightops-saga-db.key || ! -f certs/ca.jks ]] || ! keytool -printcert -file certs/aircraft.crt 2>/dev/null | grep -q aircraft-maintenance-service; then
   echo "Making the certificates..."
@@ -83,10 +86,19 @@ secret flightops-secrets \
   --from-literal=SSL_PASSWORD="$SSL_PASSWORD" \
   --from-literal=DATA_ENCRYPTION_KEY="$DATA_ENCRYPTION_KEY" \
   --from-literal=DEMO_USER_PASSWORD="$DEMO_USER_PASSWORD" \
-  --from-literal=OAUTH2_CLIENT_SECRET="$FLIGHTOPS_OAUTH2_CLIENT_SECRET"
+  --from-literal=OAUTH2_CLIENT_SECRET="$FLIGHTOPS_OAUTH2_CLIENT_SECRET" \
+  --from-literal=RABBITMQ_USER=flightops --from-literal=RABBITMQ_PASSWORD="$FLIGHTOPS_RABBITMQ_PASSWORD"
 secret rabbitmq-certs --from-file=certs/ca.crt --from-file=certs/rabbitmq.crt --from-file=certs/rabbitmq.key
-secret rabbitmq-secrets --from-literal=RABBITMQ_USER="$RABBITMQ_USER" --from-literal=RABBITMQ_PASSWORD="$RABBITMQ_PASSWORD"
-config rabbitmq-config --from-file=rabbitmq/tls.conf --from-literal=kubernetes.conf="listeners.tcp = none"
+# the broker reads its users at every start: the administrator, and one user per service with its own rights
+USERS=$(<k8s/rabbitmq-users.json)
+USERS=${USERS//@ADMIN@/"$RABBITMQ_USER"}
+USERS=${USERS//@ADMIN_PASSWORD@/"$RABBITMQ_PASSWORD"}
+USERS=${USERS//@FLIGHTOPS_PASSWORD@/"$FLIGHTOPS_RABBITMQ_PASSWORD"}
+USERS=${USERS//@AIRCRAFT_PASSWORD@/"$AIRCRAFT_RABBITMQ_PASSWORD"}
+USERS=${USERS//@AIRPORTS_PASSWORD@/"$AIRPORTS_RABBITMQ_PASSWORD"}
+secret rabbitmq-users --from-literal=users.json="$USERS"
+config rabbitmq-config --from-file=rabbitmq/tls.conf \
+  --from-literal=kubernetes.conf="$(printf 'listeners.tcp = none\nload_definitions = /etc/rabbitmq/users/users.json')"
 
 PROFILES=tls,postgres,cqrs,amqp,k8s,json-logs
 QUERY_PROFILES=tls,cqrs,amqp,k8s,json-logs
@@ -119,14 +131,14 @@ if [[ -z "$STUB" ]]; then
     --from-literal=READ_DB_USER=aircraft --from-literal=READ_DB_PASSWORD="$READ_DB_PASSWORD" \
     --from-literal=JWT_SECRET="$JWT_SECRET" --from-literal=SSL_PASSWORD="$SSL_PASSWORD" \
     --from-literal=OAUTH2_CLIENT_SECRET="$AIRCRAFT_OAUTH2_CLIENT_SECRET" \
-    --from-literal=RABBITMQ_USER="$RABBITMQ_USER" --from-literal=RABBITMQ_PASSWORD="$RABBITMQ_PASSWORD"
+    --from-literal=RABBITMQ_USER=aircraft --from-literal=RABBITMQ_PASSWORD="$AIRCRAFT_RABBITMQ_PASSWORD"
   secret airports-tls-certs --from-file=certs/airports.p12 --from-file=certs/truststore.p12 \
     --from-file=certs/ca.jks
   secret airports-routes-secrets \
     --from-literal=DB_USER=airports --from-literal=DB_PASSWORD="$DB_PASSWORD" \
     --from-literal=JWT_SECRET="$JWT_SECRET" --from-literal=SSL_PASSWORD="$SSL_PASSWORD" \
     --from-literal=OAUTH2_CLIENT_SECRET="$AIRPORTS_OAUTH2_CLIENT_SECRET" \
-    --from-literal=RABBITMQ_USER="$RABBITMQ_USER" --from-literal=RABBITMQ_PASSWORD="$RABBITMQ_PASSWORD"
+    --from-literal=RABBITMQ_USER=airports --from-literal=RABBITMQ_PASSWORD="$AIRPORTS_RABBITMQ_PASSWORD"
   secret observability-secrets --from-literal=GRAFANA_ADMIN_PASSWORD="${GRAFANA_ADMIN_PASSWORD:?not in .env: add it}"
 fi
 
