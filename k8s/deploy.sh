@@ -37,7 +37,7 @@ fi
 # ---------- secrets and certificates ----------
 [[ -f .env ]] || ./scripts/generate-dev-secrets.sh
 set -a; . ./.env; set +a
-if [[ ! -f certs/keycloak.key || ! -f certs/ca.jks ]] || ! keytool -printcert -file certs/aircraft.crt 2>/dev/null | grep -q aircraft-maintenance-service; then
+if [[ ! -f certs/flightops-saga-db.key || ! -f certs/ca.jks ]] || ! keytool -printcert -file certs/aircraft.crt 2>/dev/null | grep -q aircraft-maintenance-service; then
   echo "Making the certificates..."
   ./scripts/generate-dev-certs.sh
 fi
@@ -74,7 +74,8 @@ k create namespace "$NS" --dry-run=client -o yaml | apply
 secret aisafe-ca --from-file=ca.crt=certs/ca.crt
 k -n "$NS" create secret tls aisafe-edge-tls --cert=certs/flightops-lb-chain.crt --key=certs/flightops-lb.key \
   --dry-run=client -o yaml | apply
-secret flightops-certs --from-file=certs/flightops.p12 --from-file=certs/truststore.p12
+secret flightops-certs --from-file=certs/flightops.p12 --from-file=certs/truststore.p12 --from-file=certs/ca.crt
+secret flightops-saga-db-certs --from-file=tls.crt=certs/flightops-saga-db.crt --from-file=tls.key=certs/flightops-saga-db.key
 secret flightops-secrets \
   --from-literal=JWT_SECRET="$JWT_SECRET" \
   --from-literal=DB_PASSWORD="$DB_PASSWORD" \

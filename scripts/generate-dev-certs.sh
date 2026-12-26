@@ -8,6 +8,7 @@
 #   certs/flightops-lb.crt / .key   the same for the nginx load balancer, as PEM files (nginx can't read .p12)
 #   certs/rabbitmq.crt / .key       the same for the message broker (AMQPS), as PEM files
 #   certs/keycloak.crt / .key       the same for Keycloak (HTTPS), as PEM files
+#   certs/flightops-saga-db.crt / .key   the same for the database of the sagas (k8s/saga-db.yaml), as PEM files
 #   certs/ca.jks           the CA certificate again, readable without a password: for a JVM that has to trust the CA
 #                          everywhere (javax.net.ssl.trustStore, k8s/deploy.sh)
 #
@@ -26,7 +27,7 @@ if [[ -z "${SSL_PASSWORD:-}" && -f "$ROOT/.env" ]]; then
   SSL_PASSWORD="$(sed -n 's/^SSL_PASSWORD=//p' "$ROOT/.env")"
 fi
 PASS="${SSL_PASSWORD:?run ./scripts/generate-dev-secrets.sh first}"
-SERVICES=(flightops aircraft airports flightops-lb rabbitmq keycloak)
+SERVICES=(flightops aircraft airports flightops-lb rabbitmq keycloak flightops-saga-db)
 
 mkdir -p "$OUT"
 cd "$OUT"
@@ -74,8 +75,8 @@ done
 rm -f ca.jks
 keytool -importcert -noprompt -alias aisafe-ca -file ca.crt -keystore ca.jks -storetype JKS -storepass "$PASS" 2>/dev/null
 
-# nginx, RabbitMQ and Keycloak need the key (and nginx the certificate chain) as PEM files
-for svc in flightops-lb rabbitmq keycloak; do
+# nginx, RabbitMQ, Keycloak and PostgreSQL need the key (and nginx the certificate chain) as PEM files
+for svc in flightops-lb rabbitmq keycloak flightops-saga-db; do
   openssl pkcs12 -in "$svc.p12" -passin "pass:$PASS" -nocerts -nodes 2>/dev/null | openssl pkey -out "$svc.key"
 done
 chmod 644 rabbitmq.key keycloak.key   # read by another user inside the container (development certificates only)
