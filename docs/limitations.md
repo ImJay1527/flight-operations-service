@@ -49,3 +49,6 @@ The trade-offs accepted on purpose and what would remove each of them. They foll
   services, the broker, Keycloak and the database of the sagas are ([security.md](security.md#not-covered)).
 * **Measured on one laptop.** Latencies and throughput have no real network between the instances; they show
   relative effects (local vs forwarded, 2 vs 3 instances), not production numbers.
+* **Three known vulnerabilities are accepted.** The free fixes exist only for newer versions of Spring Boot. Two are in
+  functions that this service does not use; [.trivyignore](../.trivyignore) has the reason for each. Any other critical
+  one with a fix stops the pipeline.

@@ -20,6 +20,7 @@
         <testcontainers.version>1.21.4</testcontainers.version>
         <!-- newer than Spring Boot 3.3.0's: critical vulnerabilities fixed (found by the image scan of the pipeline) -->
         <tomcat.version>10.1.62</tomcat.version>
+        <spring-security.version>6.3.10</spring-security.version>
     </properties>
 
     <dependencies>
