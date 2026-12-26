@@ -45,7 +45,7 @@ The trade-offs accepted on purpose and what would remove each of them. They foll
   user. Anyone with those credentials could publish a forged event. One
   broker user per service, allowed to publish only its own routing keys, would remove it
   ([security.md](security.md#not-covered)).
-* **Databases and telemetry are not encrypted in transit** inside the cluster (services, broker and Keycloak are). A
-  certificate for each database would remove it ([security.md](security.md#not-covered)).
+* **Telemetry, and the databases of the other two services, are not encrypted in transit** inside the cluster. The
+  services, the broker, Keycloak and the database of the sagas are ([security.md](security.md#not-covered)).
 * **Measured on one laptop.** Latencies and throughput have no real network between the instances; they show
   relative effects (local vs forwarded, 2 vs 3 instances), not production numbers.

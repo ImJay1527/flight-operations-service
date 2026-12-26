@@ -49,7 +49,7 @@ flowchart TB
     app1 --- pg1
     app1 --- mg1
     app0 <-->|"mTLS /internal"| app1
-    STS --> saga
+    STS -->|"TLS"| saga
     STS -->|"mTLS"| aircraft
     STS -->|"mTLS"| airports
     aircraft --> adb
