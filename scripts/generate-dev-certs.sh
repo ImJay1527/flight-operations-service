@@ -7,6 +7,9 @@
 #   certs/<svc>.p12        key + certificate (signed by the CA) for each service
 #   certs/flightops-lb.crt / .key   the same for the nginx load balancer, as PEM files (nginx can't read .p12)
 #   certs/rabbitmq.crt / .key       the same for the message broker (AMQPS), as PEM files
+#   certs/keycloak.crt / .key       the same for Keycloak (HTTPS), as PEM files
+#   certs/ca.jks           the CA certificate again, readable without a password: for a JVM that has to trust the CA
+#                          everywhere (javax.net.ssl.trustStore, k8s/deploy.sh)
 #
 # An existing CA is kept (only the service certificates are made again), so whoever already trusts certs/ca.crt
 # (Postman, a browser) keeps trusting the new ones. Delete certs/ to start from a new CA.
@@ -23,7 +26,7 @@ if [[ -z "${SSL_PASSWORD:-}" && -f "$ROOT/.env" ]]; then
   SSL_PASSWORD="$(sed -n 's/^SSL_PASSWORD=//p' "$ROOT/.env")"
 fi
 PASS="${SSL_PASSWORD:?run ./scripts/generate-dev-secrets.sh first}"
-SERVICES=(flightops aircraft airports flightops-lb rabbitmq)
+SERVICES=(flightops aircraft airports flightops-lb rabbitmq keycloak)
 
 mkdir -p "$OUT"
 cd "$OUT"
@@ -36,7 +39,7 @@ if [[ -f ca.p12 && -f ca.crt && -f truststore.p12 ]]; then
   for svc in "${SERVICES[@]}"; do rm -f "$svc.p12" "$svc.crt" "$svc.csr" "$svc.key"; done
   rm -f flightops-lb-chain.crt
 else
-  rm -f ./*.p12 ./*.crt ./*.csr ./*.key
+  rm -f ./*.p12 ./*.jks ./*.crt ./*.csr ./*.key
   echo "-> CA"
   keytool -genkeypair -alias ca -keyalg RSA -keysize 2048 -validity 3650 \
     -dname "CN=AISafe Dev CA, O=ISEP SIDIS" -ext bc:c -ext KU:c=keyCertSign,cRLSign \
@@ -68,11 +71,14 @@ for svc in "${SERVICES[@]}"; do
   rm -f "$svc.csr"
 done
 
-# nginx and RabbitMQ need the key (and nginx the certificate chain) as PEM files
-for svc in flightops-lb rabbitmq; do
+rm -f ca.jks
+keytool -importcert -noprompt -alias aisafe-ca -file ca.crt -keystore ca.jks -storetype JKS -storepass "$PASS" 2>/dev/null
+
+# nginx, RabbitMQ and Keycloak need the key (and nginx the certificate chain) as PEM files
+for svc in flightops-lb rabbitmq keycloak; do
   openssl pkcs12 -in "$svc.p12" -passin "pass:$PASS" -nocerts -nodes 2>/dev/null | openssl pkey -out "$svc.key"
 done
-chmod 644 rabbitmq.key   # read by the rabbitmq user inside its container (development certificates only)
+chmod 644 rabbitmq.key keycloak.key   # read by another user inside the container (development certificates only)
 cat flightops-lb.crt ca.crt > flightops-lb-chain.crt
 
 echo "Done. Files in $OUT"

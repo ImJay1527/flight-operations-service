@@ -32,7 +32,7 @@ flowchart TB
             airports["<b>airports-routes-service</b><br/>[Deployment, 2 pods]"]
             pdb[("<b>airports-db</b><br/>[PostgreSQL 16]")]
             mq[["<b>rabbitmq</b><br/>[StatefulSet, 1 pod]<br/>AMQPS 5671"]]
-            kc["<b>keycloak</b><br/>[Deployment, 1 pod]<br/>realm aisafe"]
+            kc["<b>keycloak</b><br/>[Deployment, 1 pod]<br/>realm aisafe, HTTPS 8443"]
             obs["<b>Prometheus, Grafana,<br/>Loki, Jaeger</b><br/>[1 pod each]"]
             cfg["<b>ConfigMaps and Secrets</b><br/>made by deploy.sh<br/>from .env and certs/"]
         end
@@ -43,7 +43,7 @@ flowchart TB
     traefik -->|"HTTPS"| app1
     traefik -->|"HTTPS"| aircraft
     traefik -->|"HTTPS"| airports
-    traefik -->|"tokens"| kc
+    traefik -->|"HTTPS (tokens)"| kc
     app0 --- pg0
     app0 --- mg0
     app1 --- pg1
@@ -55,6 +55,7 @@ flowchart TB
     aircraft --> adb
     aircraft --> ardb
     airports --> pdb
+    STS -->|"HTTPS"| kc
     STS <-->|"AMQPS"| mq
     aircraft <-->|"AMQPS"| mq
     airports <-->|"AMQPS"| mq

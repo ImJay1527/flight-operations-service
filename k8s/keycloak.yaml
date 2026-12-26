@@ -1,6 +1,7 @@
 # Keycloak: issues the access tokens of the whole system (Assignment 3, WP4). The realm "aisafe" (roles, clients, demo
 # users) is keycloak/aisafe-realm.json of the aircraft-maintenance-service repository; k8s/deploy.sh puts it in the
-# ConfigMap keycloak-realm-config and the passwords in the Secret keycloak-secrets.
+# ConfigMap keycloak-realm-config, the passwords in the Secret keycloak-secrets and the certificate in keycloak-certs.
+# HTTPS only (TLS 1.3), with a certificate of the AISafe CA: tokens and client secrets never cross the cluster in clear.
 # The realm is imported at every start and nothing else is stored: a restarted pod has new signing keys, and the
 # services fetch them when the first token signed with them arrives.
 apiVersion: v1
@@ -11,7 +12,7 @@ metadata:
 spec:
   selector: { app: keycloak }
   ports:
-    - { name: http, port: 8080 }
+    - { name: https, port: 8443 }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -31,32 +32,44 @@ spec:
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:26.0
-          args: ["start-dev", "--import-realm"]
+          args: ["start", "--import-realm"]
           ports:
-            - { name: http, containerPort: 8080 }
+            - { name: https, containerPort: 8443 }
           envFrom:
             - secretRef: { name: keycloak-secrets }
           env:
             # The issuer written in every token, whatever address the client used (https://localhost through Traefik, or
             # a port-forward): the services accept only this one.
-            - { name: KC_HOSTNAME, value: "http://keycloak:8080" }
-            - { name: KC_HEALTH_ENABLED, value: "true" }
+            - { name: KC_HOSTNAME, value: "https://keycloak:8443" }
+            - { name: KC_HTTPS_CERTIFICATE_FILE, value: /certs/keycloak.crt }
+            - { name: KC_HTTPS_CERTIFICATE_KEY_FILE, value: /certs/keycloak.key }
+            - { name: KC_HTTPS_PROTOCOLS, value: TLSv1.3 }
+            # one pod: no cluster of caches to form
+            - { name: KC_CACHE, value: local }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           startupProbe:
-            httpGet: { path: /realms/aisafe, port: http }
+            httpGet: { path: /realms/aisafe, port: https, scheme: HTTPS }
             periodSeconds: 5
             failureThreshold: 60
           readinessProbe:
-            httpGet: { path: /realms/aisafe, port: http }
+            httpGet: { path: /realms/aisafe, port: https, scheme: HTTPS }
             periodSeconds: 10
             timeoutSeconds: 5
           livenessProbe:
-            tcpSocket: { port: http }
+            tcpSocket: { port: https }
             periodSeconds: 20
           resources:
             requests: { cpu: 150m, memory: 512Mi }
             limits: { cpu: "1", memory: 1Gi }
           volumeMounts:
             - { name: realm, mountPath: /opt/keycloak/data/import, readOnly: true }
+            - { name: certs, mountPath: /certs, readOnly: true }
       volumes:
         - name: realm
           configMap: { name: keycloak-realm-config }
+        - name: certs
+          secret: { secretName: keycloak-certs }

@@ -37,7 +37,7 @@ fi
 # ---------- secrets and certificates ----------
 [[ -f .env ]] || ./scripts/generate-dev-secrets.sh
 set -a; . ./.env; set +a
-if [[ ! -f certs/rabbitmq.key ]] || ! keytool -printcert -file certs/aircraft.crt 2>/dev/null | grep -q aircraft-maintenance-service; then
+if [[ ! -f certs/keycloak.key || ! -f certs/ca.jks ]] || ! keytool -printcert -file certs/aircraft.crt 2>/dev/null | grep -q aircraft-maintenance-service; then
   echo "Making the certificates..."
   ./scripts/generate-dev-certs.sh
 fi
@@ -109,6 +109,7 @@ if [[ -z "$STUB" ]]; then
     --from-literal=FLIGHTOPS_OAUTH2_CLIENT_SECRET="$FLIGHTOPS_OAUTH2_CLIENT_SECRET" \
     --from-literal=AIRPORTS_OAUTH2_CLIENT_SECRET="$AIRPORTS_OAUTH2_CLIENT_SECRET" \
     --from-literal=DEMO_USER_PASSWORD="$DEMO_USER_PASSWORD"
+  secret keycloak-certs --from-file=certs/keycloak.crt --from-file=certs/keycloak.key
   config keycloak-realm-config --from-file=aisafe-realm.json="$AIRCRAFT/keycloak/aisafe-realm.json"
   # names and keys expected by the manifests of the other two repositories
   secret aircraft-tls-certs --from-file=certs/aircraft.p12 --from-file=certs/truststore.p12
@@ -118,7 +119,8 @@ if [[ -z "$STUB" ]]; then
     --from-literal=JWT_SECRET="$JWT_SECRET" --from-literal=SSL_PASSWORD="$SSL_PASSWORD" \
     --from-literal=OAUTH2_CLIENT_SECRET="$AIRCRAFT_OAUTH2_CLIENT_SECRET" \
     --from-literal=RABBITMQ_USER="$RABBITMQ_USER" --from-literal=RABBITMQ_PASSWORD="$RABBITMQ_PASSWORD"
-  secret airports-tls-certs --from-file=certs/airports.p12 --from-file=certs/truststore.p12
+  secret airports-tls-certs --from-file=certs/airports.p12 --from-file=certs/truststore.p12 \
+    --from-file=certs/ca.jks
   secret airports-routes-secrets \
     --from-literal=DB_USER=airports --from-literal=DB_PASSWORD="$DB_PASSWORD" \
     --from-literal=JWT_SECRET="$JWT_SECRET" --from-literal=SSL_PASSWORD="$SSL_PASSWORD" \
@@ -132,10 +134,8 @@ echo "Starting the infrastructure..."
 k apply -f k8s/rabbitmq.yaml -f k8s/saga-db.yaml >/dev/null
 INFRA=(statefulset/rabbitmq statefulset/flightops-saga-db)
 if [[ -z "$STUB" ]]; then
-  k apply -f k8s/keycloak.yaml -f "$AIRCRAFT/k8s/postgres.yaml" -f "$AIRPORTS/k8s/airports-db.yaml" >/dev/null
-  # its probes run mongosh inside the container, so they count for its memory limit: with 384Mi it restarted four times
-  # under load, and T3 waits for this database after each reservation
-  sed 's/memory: 384Mi/memory: 768Mi/' "$AIRCRAFT/k8s/mongodb.yaml" | k apply -f - >/dev/null
+  k apply -f k8s/keycloak.yaml -f "$AIRCRAFT/k8s/postgres.yaml" -f "$AIRCRAFT/k8s/mongodb.yaml" \
+    -f "$AIRPORTS/k8s/airports-db.yaml" >/dev/null
   INFRA+=(deployment/keycloak statefulset/aircraft-db statefulset/aircraft-read-db statefulset/airports-db)
   if [[ "${OBSERVABILITY:-yes}" == yes ]]; then
     for part in jaeger prometheus loki grafana; do k apply -f "$AIRPORTS/k8s/observability/$part.yaml" >/dev/null; done
@@ -164,11 +164,14 @@ deploy_shared_db() {   # workload manifest
 }
 SERVICES=(statefulset/flightops)
 if [[ -z "$STUB" ]]; then
-  k apply -f "$AIRCRAFT/k8s/configmap.yaml" -f "$AIRPORTS/k8s/configmap.yaml" >/dev/null
+  # Keycloak answers only on HTTPS here, and the issuer of its tokens must be the same in the three services
+  keycloak_https() { sed 's#http://keycloak:8080#https://keycloak:8443#' "$1"; }
+  keycloak_https "$AIRCRAFT/k8s/configmap.yaml" | k apply -f - >/dev/null
+  # Airports & Routes calls Keycloak with the default trust of its JVM, which must then be the AISafe CA
+  keycloak_https "$AIRPORTS/k8s/configmap.yaml" | sed '/^data:/a\  JDK_JAVA_OPTIONS: "-Djavax.net.ssl.trustStore=/etc/airports/certs/ca.jks -Djavax.net.ssl.trustStoreType=JKS"' |
+    k apply -f - >/dev/null
   deploy_shared_db deployment/aircraft-maintenance-service "$AIRCRAFT/k8s/deployment.yaml"
-  AIRPORTS_MANIFEST="$AIRPORTS/k8s/deployment.yaml"
-  [[ -f "$AIRPORTS_MANIFEST" ]] || AIRPORTS_MANIFEST=k8s/airports-routes.yaml
-  deploy_shared_db deployment/airports-routes-service "$AIRPORTS_MANIFEST"
+  deploy_shared_db deployment/airports-routes-service "$AIRPORTS/k8s/deployment.yaml"
   SERVICES+=(deployment/aircraft-maintenance-service deployment/airports-routes-service)
 fi
 deploy statefulset/flightops k8s/flightops.yaml

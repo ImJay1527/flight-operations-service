@@ -18,6 +18,8 @@ and this service both kept the passwords and signed the tokens. An internal call
   `SERVICE`). A token is reused until a minute before it expires; if Keycloak is down then, it is used until it expires.
 - **Mutual TLS on `/internal/**`**: the caller must also present a certificate signed by the AISafe CA and issued to
   this service (`CN=flightops`), the only one that uses these endpoints. The other paths ask for no certificate.
+- **Keycloak is reached over HTTPS only** (TLS 1.3, a certificate of the AISafe CA), by the services and by the load
+  balancer: a service sends its client secret there, and gets back the keys that every token is checked with.
 - **No secret is in the repository.** The application has no default for any of them and does not start without them.
 - It is the profile `oauth2`. Without it (development on one computer, tests) the shared-secret tokens still work, and
   the sample users exist. With it, `/api/auth/login`, its users and those tokens do not exist.
@@ -48,7 +50,8 @@ and this service both kept the passwords and signed the tokens. An internal call
 - Keycloak's keys are fetched again only for an unknown key: to stop trusting a leaked signing key, the instances must
   be restarted.
 - If Keycloak is down for longer than a token lasts, internal calls fail as if the other instance were down.
-- Inside the cluster Keycloak itself is reached over plain HTTP; TLS there would need its own certificate.
+- The address of Keycloak is part of every token (issuer), so the three services must change it together. `k8s/deploy.sh`
+  gives all of them the same one.
 
 ## Evidence
 
