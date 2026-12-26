@@ -6,6 +6,7 @@ import com.rabbitmq.client.GetResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -35,12 +36,14 @@ public class DeadLetters {
 
     private final RabbitTemplate rabbit;
     private final AmqpAdmin admin;
+    private final String exchange;
     private final long confirmTimeoutMs;
     private final Set<String> queues;
 
     public DeadLetters(RabbitTemplate rabbit, AmqpAdmin admin, MessagingConfig.Settings settings, List<Queue> declared) {
         this.rabbit = rabbit;
         this.admin = admin;
+        this.exchange = settings.deadLetterExchange();
         this.confirmTimeoutMs = settings.confirmTimeoutMs();
         this.queues = declared.stream().map(Queue::getName).filter(name -> name.endsWith(".dlq"))
                 .collect(Collectors.toUnmodifiableSet());
@@ -108,8 +111,13 @@ public class DeadLetters {
         });
     }
 
+    /**
+     * Through the dead-letter exchange, with the queue's name as routing key. Not through the default exchange: it
+     * reaches every queue of the system, so this service's user may not use it (k8s/rabbitmq-users.json).
+     */
     private void publish(Channel channel, String origin, GetResponse message) throws IOException {
-        channel.basicPublish("", origin, message.getProps(), message.getBody());
+        admin.declareBinding(new Binding(origin, Binding.DestinationType.QUEUE, exchange, origin, null));
+        channel.basicPublish(exchange, origin, message.getProps(), message.getBody());
         try {
             channel.waitForConfirmsOrDie(confirmTimeoutMs);
         } catch (InterruptedException e) {

@@ -92,9 +92,9 @@ spec:
             - name: MONGO_URI
               value: "mongodb://flightops:$(READ_DB_PASSWORD)@localhost:27017/flightops_read?authSource=admin"
             - name: RABBITMQ_USER
-              valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_USER } }
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: RABBITMQ_USER } }
             - name: RABBITMQ_PASSWORD
-              valueFrom: { secretKeyRef: { name: rabbitmq-secrets, key: RABBITMQ_PASSWORD } }
+              valueFrom: { secretKeyRef: { name: flightops-secrets, key: RABBITMQ_PASSWORD } }
             - name: OAUTH2_CLIENT_SECRET
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: OAUTH2_CLIENT_SECRET } }
             - name: JWT_SECRET

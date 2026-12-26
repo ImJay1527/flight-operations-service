@@ -1,0 +1,56 @@
+{
+  "vhosts": [{ "name": "/" }],
+  "users": [
+    { "name": "@ADMIN@", "password": "@ADMIN_PASSWORD@", "tags": ["administrator"] },
+    { "name": "flightops", "password": "@FLIGHTOPS_PASSWORD@", "tags": [] },
+    { "name": "aircraft", "password": "@AIRCRAFT_PASSWORD@", "tags": [] },
+    { "name": "airports", "password": "@AIRPORTS_PASSWORD@", "tags": [] }
+  ],
+  "permissions": [
+    { "user": "@ADMIN@", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*" },
+    {
+      "user": "flightops", "vhost": "/",
+      "configure": "^(aisafe\\.(events|dlx)|flight\\.events\\..+|saga\\.sfo\\.(replies|flight-cancelled)(\\.dlq)?)$",
+      "write": "^(aisafe\\.(events|dlx)|flight\\.events\\..+|saga\\.sfo\\.(replies|flight-cancelled)(\\.dlq)?)$",
+      "read": "^(aisafe\\.(events|dlx)|flight\\.events\\..+|saga\\.sfo\\.(replies|flight-cancelled)(\\.dlq)?)$"
+    },
+    {
+      "user": "aircraft", "vhost": "/",
+      "configure": "^(aisafe\\.(events|dlx)|aircraft\\.events\\..+|saga\\.sfo\\.t3\\.(commands|dlq))$",
+      "write": "^(aisafe\\.(events|dlx)|aircraft\\.events\\..+|saga\\.sfo\\.t3\\.(commands|dlq))$",
+      "read": "^(aisafe\\.(events|dlx)|aircraft\\.events\\..+|saga\\.sfo\\.t3\\.(commands|dlq))$"
+    },
+    {
+      "user": "airports", "vhost": "/",
+      "configure": "^(aisafe\\.(events|dlx)|airports\\.events\\..+|saga\\.sfo\\.t2\\.(commands|dlq))$",
+      "write": "^(amq\\.default|aisafe\\.(events|dlx)|airports\\.events\\..+|saga\\.sfo\\.t2\\.(commands|dlq))$",
+      "read": "^(aisafe\\.(events|dlx)|airports\\.events\\..+|saga\\.sfo\\.t2\\.(commands|dlq))$"
+    }
+  ],
+  "topic_permissions": [
+    {
+      "user": "flightops", "vhost": "/", "exchange": "aisafe.events",
+      "write": "^(flight\\..+|saga\\.sfo\\.t[23]\\.(command|compensate))$", "read": ".*"
+    },
+    {
+      "user": "flightops", "vhost": "/", "exchange": "aisafe.dlx",
+      "write": "^(flight\\.events\\..+|saga\\.sfo\\.(replies|flight-cancelled)(\\.dlq)?)$", "read": ".*"
+    },
+    {
+      "user": "aircraft", "vhost": "/", "exchange": "aisafe.events",
+      "write": "^(aircraft\\..+|saga\\.sfo\\.t3\\.reply)$", "read": ".*"
+    },
+    {
+      "user": "aircraft", "vhost": "/", "exchange": "aisafe.dlx",
+      "write": "^(aircraft\\.events\\..+|saga\\.sfo\\.t3\\.(commands|dlq))$", "read": ".*"
+    },
+    {
+      "user": "airports", "vhost": "/", "exchange": "aisafe.events",
+      "write": "^((airport|route)\\..+|saga\\.sfo\\.t2\\.reply)$", "read": ".*"
+    },
+    {
+      "user": "airports", "vhost": "/", "exchange": "aisafe.dlx",
+      "write": "^(airports\\.events\\..+|saga\\.sfo\\.t2\\.(commands|dlq))$", "read": ".*"
+    }
+  ]
+}

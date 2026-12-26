@@ -33,6 +33,10 @@ DB_PASSWORD=${DB_PASSWORD:-$(random 16)}
 READ_DB_PASSWORD=${READ_DB_PASSWORD:-$(random 16)}
 RABBITMQ_USER=${RABBITMQ_USER:-aisafe}
 RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-$(random 16)}
+# in Kubernetes that user is only the administrator: each service has its own (k8s/rabbitmq-users.json)
+FLIGHTOPS_RABBITMQ_PASSWORD=${FLIGHTOPS_RABBITMQ_PASSWORD:-$(random 16)}
+AIRCRAFT_RABBITMQ_PASSWORD=${AIRCRAFT_RABBITMQ_PASSWORD:-$(random 16)}
+AIRPORTS_RABBITMQ_PASSWORD=${AIRPORTS_RABBITMQ_PASSWORD:-$(random 16)}
 # keystores and truststore in certs/
 SSL_PASSWORD=${SSL_PASSWORD:-$(random 16)}
 # the sample users: atcc, operator, technician, supervisor, admin (and the ones of the Keycloak realm)

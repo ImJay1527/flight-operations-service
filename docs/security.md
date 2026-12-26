@@ -11,6 +11,7 @@ alternatives: [ADR 0007](decisions/0007-encryption-in-transit-and-at-rest.md).
 | Encryption at rest | The route assignment of each flight (route, aircraft, model, airports) is stored **AES-256 encrypted** (`common.crypto`: deterministic authenticated encryption, SIV construction, so equality queries still work and tampering is detected). Key from `DATA_ENCRYPTION_KEY` (256 bit, base64), values versioned `enc:v1:` for key rotation; existing rows are encrypted at startup. `select aircraft_registration from scheduled_flight` shows only `enc:v1:...` |
 | Authentication | **Keycloak** (realm `aisafe`, profile `oauth2`) issues the tokens. Each instance checks signature, issuer, audience and expiration itself. Without the profile (development, tests) the sample users sign in at `/api/auth/login` and the token is signed with `JWT_SECRET`. [ADR 0019](decisions/0019-keycloak-and-mutual-tls.md) |
 | Inter-service authentication | Every service-to-service call carries a token with role `SERVICE`, from Keycloak with the **Client Credentials** grant (reused until a minute before it expires). `/internal/**` accepts only that role and, over TLS, only a caller with this service's certificate (**mutual TLS**). Calls to the other services present the same certificate. |
+| Message broker | One user per service (`k8s/rabbitmq-users.json`), without administration rights: it uses only its own queues and publishes only its own routing keys, so the password of one service does not open the queues of the others. The administrator is for people and scripts. Evidence: `BrokerUsersTest`, `SagaIntegrationTest`. |
 | Containers | No container of this repository runs as root: the service, its databases, the broker and Keycloak have a user without privileges, cannot get more, and have no Linux capabilities (`securityContext` in `k8s/`). |
 | Secrets | None in the repository: `.env` in development (`scripts/generate-dev-secrets.sh`), Kubernetes Secrets in the cluster. |
 | Access control | Role-based: user roles come from the token and are checked per endpoint (`@PreAuthorize` on each controller method, `SecurityConfig` for the rest); see the table below. A service token can't call `/api/**`, and a user token can't call `/internal/**`. |
@@ -50,11 +51,11 @@ staff; user token on `/internal/**` and service token on `/api/**` `403`), Postm
 
 What a real deployment would add, also listed in [limitations.md](limitations.md):
 
-* **Events are not signed.** A message on the broker is trusted because the broker requires credentials and the
-  connection is encrypted; the message itself carries no signature. Anyone holding the broker's credentials could
-  publish a forged event (for example an `aircraft.status.changed`). Per-service broker users with publish rights
-  limited to their own routing keys, or a signature on each message, would close this.
+* **Events are not signed.** A message on the broker is trusted because of the user that may publish it. Those rights
+  stop a service from sending the messages of another one, but not every way around them: a user that creates its own
+  queues can also make the broker forward messages from them to `aisafe.events`, where the routing key is not checked
+  again. Airports & Routes may also write to any queue by its name (`amq.default`), which it needs to send its dead
+  letters back. A signature on each message, checked by the three services, would close both.
 * **Telemetry is not encrypted in transit.** The traces go to Jaeger, and the logs to Loki, over plain connections inside
   the cluster. So do the queries of the other two services to their own databases.
-* **One broker user for all services.** Its user and password come from `.env` (Docker Compose) or a Secret
-  (Kubernetes), but it is one user shared by every service.
+* **One broker user in Docker Compose**, the development environment: only Kubernetes has one per service.
