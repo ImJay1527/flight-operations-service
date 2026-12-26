@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SagaIntegrationTest {
 
     @Container
-    static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:3-management");
+    static final RabbitMQContainer RABBIT = BrokerWithUsers.create();
 
     private static final TopicExchange EXCHANGE = new TopicExchange("aisafe.events");
     private static final ObjectMapper json = new ObjectMapper();
@@ -101,8 +101,8 @@ class SagaIntegrationTest {
                         "--flightops.saga.db.url=jdbc:h2:mem:saga_integration;DB_CLOSE_DELAY=-1",
                         "--spring.rabbitmq.host=" + RABBIT.getHost(),
                         "--spring.rabbitmq.port=" + RABBIT.getAmqpPort(),
-                        "--spring.rabbitmq.username=" + RABBIT.getAdminUsername(),
-                        "--spring.rabbitmq.password=" + RABBIT.getAdminPassword(),
+                        "--spring.rabbitmq.username=flightops",
+                        "--spring.rabbitmq.password=" + BrokerWithUsers.PASSWORD,
                         "--sidis.resilience.health-check-interval-ms=60000");
     }
 

@@ -107,6 +107,13 @@ jobs:
             tee evidence/saga-db-tls.txt
           grep -q ' t TLSv1.3$' evidence/saga-db-tls.txt && ! grep -q ' f ' evidence/saga-db-tls.txt
 
+      - name: Each service uses its own user of the broker
+        run: |
+          sudo k3s kubectl -n aisafe exec rabbitmq-0 -- rabbitmqctl -q --no-table-headers list_connections user |
+            sort | uniq -c | tee evidence/broker-users.txt
+          for user in flightops aircraft airports; do grep -qw "$user" evidence/broker-users.txt; done
+          ! grep -qw aisafe evidence/broker-users.txt     # the administrator: no service uses it
+
       # these run even if an earlier test failed: each one tells something different
       - name: Concurrent sagas for one aircraft never both succeed
         if: "!cancelled() && steps.deploy.outcome == 'success'"
