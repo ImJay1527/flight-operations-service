@@ -2,6 +2,8 @@ package pt.isep.sidis.flightops.replication;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.web.client.ResourceAccessException;
 import pt.isep.sidis.flightops.api.dto.FlightView;
 import pt.isep.sidis.flightops.cluster.Cluster;
@@ -18,6 +20,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -28,13 +31,14 @@ class ReplicaSyncTest {
     private static final Set<String> PODS = Set.of("flightops-0", "flightops-1", "flightops-2", "flightops-3");
 
     private final PeerClient peers = mock(PeerClient.class);
+    private final ReplicaStore store = mock(ReplicaStore.class);
     private final ScheduledFlightRepository flights = mock(ScheduledFlightRepository.class);
     private final Cluster cluster = new Cluster("flightops-0", List.of(), List.of(), 2,
             new DnsDiscovery("https://flightops-{i}.flightops-peers:8083", 10,
                     host -> PODS.contains(host.substring(0, host.indexOf('.')))), 0);
     private final HealthRegistry healthRegistry = new HealthRegistry(3, 10_000, 60_000,
             new FlightOpsMetrics(new SimpleMeterRegistry()));
-    private final ReplicaSync sync = new ReplicaSync(cluster, peers, mock(ReplicaStore.class), flights, healthRegistry,
+    private final ReplicaSync sync = new ReplicaSync(cluster, peers, store, flights, healthRegistry,
             0, 60_000, 0);
 
     /** An aircraft that flightops-0 holds, or does not hold, with 4 pods. */
@@ -106,6 +110,35 @@ class ReplicaSyncTest {
         verify(peers, timeout(2000).times(6)).copiesFor(anyString(), eq("flightops-0"));
         verify(flights, timeout(2000).times(2)).findAll();   // and the hand-off ran again
         sync.shutdown();
+    }
+
+    @Test
+    void aFlightThatAnotherInstanceSendsAtTheSameMomentIsComparedAgain() {
+        FlightView first = FlightView.of(flight(aircraft(true)));
+        FlightView second = FlightView.of(flight(aircraft(true)));
+        when(peers.copiesFor("flightops-1", "flightops-0")).thenReturn(List.of(first, second));
+        when(store.apply(first)).thenThrow(new DataIntegrityViolationException("duplicate key")).thenReturn(false);
+        when(store.apply(second)).thenReturn(true);
+
+        assertThat(sync.syncOnce()).isEqualTo(1);   // the first is here already, the second is still applied
+        verify(store, times(2)).apply(first);
+    }
+
+    @Test
+    void aCatchUpThatFailsDoesNotStopTheInstance() {
+        when(peers.copiesFor(anyString(), anyString())).thenThrow(new IllegalArgumentException("Unknown peer: it just left"));
+
+        assertThatCode(() -> sync.run(null)).doesNotThrowAnyException();
+        sync.shutdown();
+    }
+
+    @Test
+    void aFlightThatChangesDuringTheHandOffStaysHere() {
+        ScheduledFlight moved = flight(aircraft(false));
+        when(flights.findAll()).thenReturn(List.of(moved));
+        doThrow(new OptimisticLockingFailureException("changed")).when(flights).delete(moved);
+
+        assertThat(sync.handOff()).isZero();
     }
 
     @Test

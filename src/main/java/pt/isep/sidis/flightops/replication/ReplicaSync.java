@@ -8,6 +8,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import pt.isep.sidis.flightops.api.dto.FlightView;
 import pt.isep.sidis.flightops.cluster.Cluster;
@@ -77,7 +79,7 @@ public class ReplicaSync implements ApplicationRunner {
         if (!cluster.isClustered() || cluster.configuredReplicationFactor() < 2 || cluster.isQueryOnly()) {
             return;
         }
-        syncOnce();
+        syncOnceSafely();   // an exception here would stop the whole instance
         if (intervalMs > 0) {
             thread.scheduleWithFixedDelay(this::syncOnceSafely, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
         }
@@ -116,7 +118,7 @@ public class ReplicaSync implements ApplicationRunner {
             }
             int fromPeer = 0;
             for (FlightView copy : copies) {
-                if (store.apply(copy)) {
+                if (apply(copy)) {
                     fromPeer++;
                 }
             }
@@ -128,6 +130,15 @@ public class ReplicaSync implements ApplicationRunner {
         // also with a fixed list: after it changes (an instance added, restarts) the old holders still have copies
         handOff();
         return changed;
+    }
+
+    /** The other instances may send the same flight at this moment: then it is here already, and is compared again. */
+    private boolean apply(FlightView copy) {
+        try {
+            return store.apply(copy);
+        } catch (DataIntegrityViolationException | OptimisticLockingFailureException e) {
+            return store.apply(copy);
+        }
     }
 
     /** Number of flights handed off to their new holders and deleted here. */
@@ -142,11 +153,11 @@ public class ReplicaSync implements ApplicationRunner {
                 for (String holder : cluster.replicasOf(flight.getAircraftRegistration())) {
                     peers.pushCopy(holder, copy);
                 }
+                flights.delete(flight);
             } catch (RuntimeException e) {
                 log.debug("Hand-off of flight {} postponed: {}", flight.getFlightNumber(), e.getMessage());
-                continue;   // keep it until every holder has it
+                continue;   // keep it until every holder has it, or if it has just changed
             }
-            flights.delete(flight);
             handedOff++;
         }
         if (handedOff > 0) {
