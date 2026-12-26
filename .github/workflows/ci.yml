@@ -1,7 +1,8 @@
 # The pipeline (Assignment 3, WP5), on every push to main and on every pull request:
 #   test      unit, integration and contract tests of this service (H2 and stub data: nothing else is needed)
 #   system    the 3 services deployed from nothing on k3s, the sagas tested with Newman, and a canary with rollback
-#   publish   main only, after the other two: the image goes to GitHub's container registry
+#   scan      the image of this service has no known critical vulnerability with a fix
+#   publish   main only, after the other three: the image goes to GitHub's container registry
 name: CI
 
 on:
@@ -46,6 +47,22 @@ jobs:
           name: test-reports
           path: target/surefire-reports/
           retention-days: 14
+
+  scan:
+    name: Scan the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -q -t flightops:scan .
+      # the commit of v0.36.0, not the tag: a tag can be moved to other code
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: flightops:scan
+          severity: CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'
 
   system:
     name: Whole system on k3s
@@ -180,7 +197,7 @@ jobs:
 
   publish:
     name: Publish the image
-    needs: [test, system]
+    needs: [test, scan, system]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
