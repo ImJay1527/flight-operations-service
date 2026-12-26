@@ -18,7 +18,7 @@ Each service has its **own database**. No service reads another service's tables
 
 * All requests carry `Authorization: Bearer <JWT>`. Since Assignment 3 the tokens are issued by **Keycloak** (realm
   `aisafe`, profile `oauth2` in the three services) and each service checks signature, issuer
-  (`http://keycloak:8080/realms/aisafe`), audience (`aisafe-services`) and expiration itself.
+  (`https://keycloak:8443/realms/aisafe`), audience (`aisafe-services`) and expiration itself.
 * Realm roles: `ADMIN`, `FLIGHT_PLANNER`, `MAINTENANCE_ENGINEER`, `AUDITOR` (read only) and `SERVICE`.
 * **Services** get their own token with the Client Credentials grant (clients `flight-operations-service`,
   `aircraft-maintenance-service`, `airports-routes-service`, role `SERVICE`).
