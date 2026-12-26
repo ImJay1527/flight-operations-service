@@ -64,6 +64,12 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom: { secretKeyRef: { name: flightops-secrets, key: DB_PASSWORD } }
             - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70                 # postgres in this image
+            runAsGroup: 70
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           readinessProbe:
             exec: { command: ["pg_isready", "-U", "flightops", "-d", "sagas", "-h", "127.0.0.1"] }
             periodSeconds: 5
