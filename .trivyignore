@@ -1,0 +1,13 @@
+# Critical vulnerabilities accepted in this service, each with the reason. Any other one fails the pipeline (ci.yml).
+# None has a free fix for Spring Boot 3.3: they need Spring Security 6.5.9 or Spring Framework 7.0.9.
+
+# Spring Security: under some conditions the security headers of an answer (HSTS, nosniff...) may not be written.
+# Accepted: they are a second layer here. Access is decided by the token in every request, never by a cookie, and the
+# entry accepts only TLS.
+CVE-2026-22732
+
+# Spring MVC, XsltView: not used, there are no XSLT views.
+CVE-2026-47884
+
+# Spring MVC, Server-Sent Events of the functional web framework: neither is used.
+CVE-2026-59313
