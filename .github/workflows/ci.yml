@@ -58,7 +58,7 @@ jobs:
     env:
       # what is tested of the other two repositories
       AIRCRAFT_REF: main
-      AIRPORTS_REF: assignment3
+      AIRPORTS_REF: main
     steps:
       - uses: actions/checkout@v4
         with:
