@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("oauth2")
 class KeycloakSecurityTest {
 
-    private static final String ISSUER = "http://keycloak:8080/realms/aisafe";
+    private static final String ISSUER = "https://keycloak:8443/realms/aisafe";
     private static final String REPORT = "/api/aircraft-utilization";
     private static final RSAKey KEY = newKey();
     private static final HttpServer KEYCLOAK = startKeycloak();
