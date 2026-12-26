@@ -80,7 +80,7 @@ class DeadLettersTest {
 
         assertThat(deadLetters.reprocess(DLQ, 10)).isEqualTo(new DeadLetters.Result(DLQ, 1, 1));
 
-        verify(channel).basicPublish(eq(""), eq("flight.events.here"), any(), any());
+        verify(channel).basicPublish(eq("dlx"), eq("flight.events.here"), any(), any());
         verify(channel).basicAck(2, false);
         verify(channel).basicNack(1, false, true);
     }
